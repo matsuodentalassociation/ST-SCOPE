@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>SomnoLog v1.0.23</title>
+<title>SomnoLog v1.0.24</title>
 <style>
   :root { --bg:#0f172a; --card:#1e293b; --text:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --ng:#ef4444; --border:#334155; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -48,7 +48,7 @@
 </head>
 <body>
 <div class="app">
-  <h1>SomnoLog <span class="ver">v1.0.23</span></h1>
+  <h1>SomnoLog <span class="ver">v1.0.24</span></h1>
 
   <!-- 1. ホーム -->
   <section id="page-start" class="page active">
@@ -239,8 +239,13 @@ const DB = {
     });
   },
   async getClipsByRecord(recordId) {
-    const all = await this.getAll('clips');
-    return all.filter(c => c.recordId === recordId);
+    const d = await this.open();
+    return new Promise((res, rej) => {
+      const range = IDBKeyRange.bound([recordId, ''], [recordId, '\uffff']);
+      const req = d.transaction('clips', 'readonly').objectStore('clips').getAll(range);
+      req.onsuccess = () => res(req.result || []);
+      req.onerror = () => rej(req.error);
+    });
   }
 };
 
@@ -696,7 +701,7 @@ const DetailMgr = {
   }
 };
 
-// 共有・ZIP出力（15MB制限なし・全件出力）
+// 共有・ZIP出力（省メモリ・ストリーミング方式）
 const ShareMgr = {
   rec: null, unknowns: [], pageIdx: 0, perPage: 50,
   async open(id) {
@@ -763,58 +768,82 @@ const ShareMgr = {
       return alert('未確認の不明イベントが残っています。すべて確認してください。');
     }
     const btn = document.getElementById('btn-make-zip');
-    btn.disabled = true; btn.textContent = 'ZIP作成中...';
-    const validEvents = this.rec.events.filter(e => e.label === 'snore' || e.decision === 'snore');
-    const clips = await DB.getClipsByRecord(this.rec.id);
-    const clipMap = new Map(clips.map(c => [c.id, c.wav]));
-    const files = [{ name: 'record.json', data: new TextEncoder().encode(JSON.stringify({ ...this.rec, events: validEvents })) }];
-    for (const ev of validEvents) {
-      const wav = clipMap.get(ev.id);
-      if (wav) files.push({ name: `clips/${ev.id}.wav`, data: new Uint8Array(await wav.arrayBuffer()) });
-    }
-    const zipBlob = this.buildStoreZip(files);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(zipBlob);
-    a.download = `SomnoLog_${this.rec.id}.zip`;
-    a.click();
-    btn.disabled = false; btn.textContent = 'ZIPを作成する';
-  },
-  buildStoreZip(files) {
-    const parts = [], central = [];
-    let offset = 0;
-    const crcTable = new Uint32Array(256).map((_, n) => {
-      let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1); return c >>> 0;
-    });
-    const crc32 = buf => {
-      let c = 0xffffffff; for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0;
-    };
-    for (const f of files) {
-      const nameBuf = new TextEncoder().encode(f.name);
-      const crc = crc32(f.data);
-      const lh = new ArrayBuffer(30 + nameBuf.length);
-      const lv = new DataView(lh);
-      lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(8, 0, true);
-      lv.setUint32(14, crc, true); lv.setUint32(18, f.data.length, true); lv.setUint32(22, f.data.length, true);
-      lv.setUint16(26, nameBuf.length, true);
-      new Uint8Array(lh, 30).set(nameBuf);
-      parts.push(lh, f.data);
+    btn.disabled = true;
+    try {
+      const validEvents = this.rec.events.filter(e => e.label === 'snore' || e.decision === 'snore');
+      const crcTable = new Uint32Array(256).map((_, n) => {
+        let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1); return c >>> 0;
+      });
+      const crc32 = buf => {
+        let c = 0xffffffff; for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0;
+      };
 
-      const ch = new ArrayBuffer(46 + nameBuf.length);
-      const cv = new DataView(ch);
-      cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
-      cv.setUint32(16, crc, true); cv.setUint32(20, f.data.length, true); cv.setUint32(24, f.data.length, true);
-      cv.setUint16(28, nameBuf.length, true); cv.setUint32(42, offset, true);
-      new Uint8Array(ch, 46).set(nameBuf);
-      central.push(ch);
-      offset += lh.byteLength + f.data.length;
+      const parts = [], central = [];
+      let offset = 0, count = 0;
+      const enc = new TextEncoder();
+
+      const appendEntry = (name, dataForCrc, blobOrData) => {
+        const nameBuf = enc.encode(name);
+        const crc = crc32(dataForCrc);
+        const size = dataForCrc.length;
+
+        const lh = new ArrayBuffer(30 + nameBuf.length);
+        const lv = new DataView(lh);
+        lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(8, 0, true);
+        lv.setUint32(14, crc, true); lv.setUint32(18, size, true); lv.setUint32(22, size, true);
+        lv.setUint16(26, nameBuf.length, true);
+        new Uint8Array(lh, 30).set(nameBuf);
+        parts.push(lh, blobOrData);
+
+        const ch = new ArrayBuffer(46 + nameBuf.length);
+        const cv = new DataView(ch);
+        cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+        cv.setUint32(16, crc, true); cv.setUint32(20, size, true); cv.setUint32(24, size, true);
+        cv.setUint16(28, nameBuf.length, true); cv.setUint32(42, offset, true);
+        new Uint8Array(ch, 46).set(nameBuf);
+        central.push(ch);
+
+        offset += lh.byteLength + size;
+        count++;
+      };
+
+      btn.textContent = 'ZIP作成中... (記録データ)';
+      const recBytes = enc.encode(JSON.stringify({ ...this.rec, events: validEvents }));
+      appendEntry('record.json', recBytes, recBytes);
+
+      for (let i = 0; i < validEvents.length; i++) {
+        const ev = validEvents[i];
+        if (i % 5 === 0) {
+          btn.textContent = `ZIP作成中... (${i + 1}/${validEvents.length})`;
+          await new Promise(r => setTimeout(r, 0));
+        }
+        const clip = await DB.get('clips', [this.rec.id, ev.id]);
+        if (clip && clip.wav) {
+          const u8 = new Uint8Array(await clip.wav.arrayBuffer());
+          appendEntry(`clips/${ev.id}.wav`, u8, clip.wav);
+        }
+      }
+
+      const cdSize = central.reduce((a, b) => a + b.byteLength, 0);
+      const eocd = new ArrayBuffer(22);
+      const ev = new DataView(eocd);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(8, count, true); ev.setUint16(10, count, true);
+      ev.setUint32(12, cdSize, true); ev.setUint32(16, offset, true);
+
+      const zipBlob = new Blob([...parts, ...central, eocd], { type: 'application/zip' });
+      const url = URL.createObjectURL(zipBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `SomnoLog_${this.rec.id}.zip`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (err) {
+      alert('ZIP作成エラー: ' + (err && err.message || err));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'ZIPを作成する';
     }
-    const cdSize = central.reduce((a, b) => a + b.byteLength, 0);
-    const eocd = new ArrayBuffer(22);
-    const ev = new DataView(eocd);
-    ev.setUint32(0, 0x06054b50, true);
-    ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
-    ev.setUint32(12, cdSize, true); ev.setUint32(16, offset, true);
-    return new Blob([...parts, ...central, eocd], { type: 'application/zip' });
   },
   openMailer() {
     location.href = `mailto:?subject=SomnoLogデータ提出&body=作成したZIPファイルを添付して送信してください。`;
