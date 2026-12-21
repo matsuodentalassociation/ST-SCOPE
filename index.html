@@ -3,23 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>SomnoLog v1.0.26</title>
+<title>SomnoLog v1.0.27</title>
 <style>
-:root{color-scheme:dark;--bg:#0f172a;--card:#1e293b;--line:#334155;--text:#f8fafc;--muted:#b0bfd2;--blue:#38bdf8;--green:#22c55e;--red:#ef4444}
+:root{color-scheme:dark;--bg:#0f172a;--card:#1e293b;--line:#334155;--text:#f8fafc;--muted:#b0bfd2;--blue:#38bdf8;--red:#ef4444}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
-main{max-width:640px;margin:auto;padding:16px 16px 70px}h1,h2,h3,p{margin:0 0 10px}h1{font-size:1.4rem}h2{font-size:1.15rem}
+main{max-width:640px;margin:auto;padding:16px 16px 70px}h1,h2,p{margin:0 0 10px}h1{font-size:1.4rem}h2{font-size:1.15rem}
 small,.muted{color:var(--muted)}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}
 button,select,textarea{font:inherit;color:inherit;background:var(--line);border:0;border-radius:9px;padding:9px 12px}
 button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.wide{width:100%;margin:4px 0}.primary{background:var(--blue);color:#082032;font-weight:700}.stop{background:var(--red);color:white}
-textarea,input[type=range],audio,canvas{width:100%}label{display:block;margin:8px 0}.item{padding:9px 0;border-bottom:1px solid var(--line)}
+textarea,audio,canvas{width:100%}label{display:block;margin:8px 0}.item{padding:9px 0;border-bottom:1px solid var(--line)}
 canvas{height:190px;background:var(--bg);border-radius:8px}.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.grid button{padding:6px 0}.has{box-shadow:inset 0 -3px var(--blue)}
 #message{white-space:pre-wrap;color:#fcd58a;margin-bottom:8px}#black{position:fixed;inset:0;background:#000;color:#555;display:grid;place-items:center;touch-action:none;user-select:none;z-index:5}[hidden],#black[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
-  <div class="row between"><h1>SomnoLog</h1><small>v1.0.26</small></div>
+  <div class="row between"><h1>SomnoLog</h1><small>v1.0.27</small></div>
   <div id="message" role="status" aria-live="polite"></div>
 
   <section id="home">
@@ -33,8 +33,7 @@ canvas{height:190px;background:var(--bg);border-radius:8px}.grid{display:grid;gr
 
   <section id="user" hidden>
     <div class="card">
-      <h2>計測者情報</h2>
-      <p id="user-info">未登録</p>
+      <h2>計測者情報</h2><p id="user-info">未登録</p>
       <textarea id="patient-code" rows="2" placeholder="URLまたは #slp=... コード"></textarea>
       <button class="wide primary" onclick="act(()=>register($('patient-code').value))">貼り付けコードで登録</button>
       <label>QR画像を選択 <input type="file" accept="image/*" onchange="act(()=>readQR(this.files[0]))"></label>
@@ -53,10 +52,8 @@ canvas{height:190px;background:var(--bg);border-radius:8px}.grid{display:grid;gr
       <p id="ref-info" class="muted"></p>
     </div>
     <div class="card">
-      <label for="threshold">旧版しきい値（自動除去には不使用）：<strong id="threshold-text">70</strong>%</label>
-      <input id="threshold" type="range" min="20" max="99" value="70"
-        oninput="$('threshold-text').textContent=this.value" onchange="act(saveThreshold)">
-      <small id="learn-info"></small>
+      <h2>人声の自動除去</h2>
+      <small>短い間を含めて約3秒以上の発話を対象にします。判断がつかない音声は「不明」として端末に残します。旧版のしきい値や学習値は今回の自動除去には使いません。</small>
     </div>
     <button id="start" class="wide primary" onclick="act(startRecording)">計測を開始する</button>
     <button id="prep-back" class="wide" onclick="leavePrep()">戻る</button>
@@ -75,10 +72,7 @@ canvas{height:190px;background:var(--bg);border-radius:8px}.grid{display:grid;gr
 
   <section id="calendar" hidden>
     <div class="card">
-      <div class="row between">
-        <button onclick="act(()=>openCalendar(-1))">◀</button><strong id="month"></strong>
-        <button onclick="act(()=>openCalendar(1))">▶</button>
-      </div>
+      <div class="row between"><button onclick="act(()=>openCalendar(-1))">◀</button><strong id="month"></strong><button onclick="act(()=>openCalendar(1))">▶</button></div>
       <div id="days" class="grid"></div>
     </div>
     <div class="card"><h2>選択日のセッション</h2><div id="sessions"></div></div>
@@ -87,8 +81,7 @@ canvas{height:190px;background:var(--bg);border-radius:8px}.grid{display:grid;gr
 
   <section id="detail" hidden>
     <div class="card">
-      <h2>セッション詳細</h2>
-      <p id="detail-info"></p>
+      <h2>セッション詳細</h2><p id="detail-info"></p>
       <canvas id="graph" width="600" height="190" aria-label="音量と体動のグラフ"></canvas>
       <small>緑：音量指標 ／ 青：体動（未取得は空白）</small>
       <button id="detail-ref" class="wide" onclick="playBlob(detail?.reference?.wav)">この記録の基準音を再生</button>
@@ -100,25 +93,19 @@ canvas{height:190px;background:var(--bg);border-radius:8px}.grid{display:grid;gr
 
   <section id="share" hidden>
     <div class="card">
-      <h2>不明音声の確認</h2>
-      <p id="share-info"></p>
+      <h2>不明音声の確認</h2><p id="share-info"></p>
       <small>会話を含むクリップは「除外」を選んでください。自動判定だけでは会話の混入を防ぎ切れません。</small>
       <div class="row">
         <button id="all-ok" onclick="act(()=>decide(null,'snore'))">未確認をまとめていびき</button>
         <button id="all-no" onclick="act(()=>decide(null,'voice'))">未確認をまとめて除外</button>
       </div>
       <div id="unknowns"></div>
-      <div class="row between">
-        <button onclick="sharePage(-1)">前へ</button><small id="share-page"></small><button onclick="sharePage(1)">次へ</button>
-      </div>
+      <div class="row between"><button onclick="sharePage(-1)">前へ</button><small id="share-page"></small><button onclick="sharePage(1)">次へ</button></div>
     </div>
     <div class="card">
       <h2>ZIP書き出し</h2>
       <label>音声形式
-        <select id="quality">
-          <option value="light">軽量WAV（16 kHz）</option>
-          <option value="original">原音WAV（変更なし）</option>
-        </select>
+        <select id="quality"><option value="light">軽量WAV（16 kHz）</option><option value="original">原音WAV（変更なし）</option></select>
       </label>
       <label><input id="include-ref" type="checkbox"> 基準音（本人の声）も同梱する</label>
       <button id="zip" class="wide primary" onclick="act(prepareExport)">書き出しを準備する</button>
@@ -127,170 +114,243 @@ canvas{height:190px;background:var(--bg);border-radius:8px}.grid{display:grid;gr
       <button id="share-back" class="wide" onclick="go('detail')">詳細へ戻る</button>
     </div>
   </section>
-
   <audio id="player" controls hidden></audio>
 </main>
 <div id="black" hidden>1.5秒長押しで復帰</div>
+
 <script>
 'use strict';
-const $ = id => document.getElementById(id);
-const pages = [...document.querySelectorAll('main section')];
-const note = text => $('message').textContent = text || '';
-function go(id) { pages.forEach(p => p.hidden = p.id !== id); note(''); window.scrollTo(0,0); }
-async function act(fn) { try { await fn(); } catch(e) { console.error(e); note('エラー：' + (e?.message || e)); } }
-function el(tag, text, cls) {
-  const n = document.createElement(tag);
-  if (text != null) n.textContent = text;
-  if (cls) n.className = cls;
-  return n;
-}
-function button(text, fn) { const n = el('button',text); n.onclick = () => act(fn); return n; }
-const delay = ms => new Promise(r=>setTimeout(r,ms));
-const clipRange = id => IDBKeyRange.bound([id],[id,[]],false,true);
+const $=id=>document.getElementById(id);
+const pages=[...document.querySelectorAll('main section')];
+const note=text=>$('message').textContent=text||'';
+function go(id){pages.forEach(p=>p.hidden=p.id!==id);note('');window.scrollTo(0,0);}
+async function act(fn){try{await fn();}catch(e){console.error(e);note('エラー：'+(e?.message||e));}}
+function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;}
+function button(text,fn){const n=el('button',text);n.onclick=()=>act(fn);return n;}
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const clipRange=id=>IDBKeyRange.bound([id],[id,[]],false,true);
 let dbPromise;
-function openDB() {
-  return dbPromise ||= new Promise((resolve,reject)=>{
-    const q = indexedDB.open('SomnoLog-local',1);
-    q.onupgradeneeded = () => {
-      const d = q.result;
-      if (!d.objectStoreNames.contains('records')) d.createObjectStore('records',{keyPath:'id'});
-      if (!d.objectStoreNames.contains('clips')) d.createObjectStore('clips',{keyPath:['recordId','id']});
-      if (!d.objectStoreNames.contains('settings')) d.createObjectStore('settings');
+function openDB(){
+  return dbPromise||=new Promise((resolve,reject)=>{
+    const q=indexedDB.open('SomnoLog-local',1);
+    q.onupgradeneeded=()=>{
+      const d=q.result;
+      if(!d.objectStoreNames.contains('records'))d.createObjectStore('records',{keyPath:'id'});
+      if(!d.objectStoreNames.contains('clips'))d.createObjectStore('clips',{keyPath:['recordId','id']});
+      if(!d.objectStoreNames.contains('settings'))d.createObjectStore('settings');
     };
-    q.onsuccess = () => resolve(q.result);
-    q.onerror = () => reject(q.error);
+    q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);
   });
 }
-async function runDB(stores,mode,work) {
-  const d = await openDB();
+async function runDB(stores,mode,work){
+  const d=await openDB();
   return new Promise((resolve,reject)=>{
-    const tx = d.transaction(stores,mode);
-    let q;
-    tx.oncomplete = () => resolve(q?.result);
-    tx.onabort = () => reject(tx.error || new Error('端末への保存が中断されました'));
-    try { q = work(tx); } catch(e) { tx.abort(); reject(e); }
+    const tx=d.transaction(stores,mode);let q;
+    tx.oncomplete=()=>resolve(q?.result);
+    tx.onabort=()=>reject(tx.error||new Error('端末への保存が中断されました'));
+    try{q=work(tx);}catch(e){tx.abort();reject(e);}
   });
 }
-const get = (s,k) => runDB([s],'readonly',t=>t.objectStore(s).get(k));
-const put = (s,v,k) => runDB([s],'readwrite',t=>k===undefined?t.objectStore(s).put(v):t.objectStore(s).put(v,k));
-const all = s => runDB([s],'readonly',t=>t.objectStore(s).getAll());
-const clipKeys = id => runDB(['clips'],'readonly',t=>t.objectStore('clips').getAllKeys(id?clipRange(id):undefined));
-const hasClip = (id,ev) => runDB(['clips'],'readonly',t=>t.objectStore('clips').count([id,ev]));
-const sessionState = r => r.state==='recording' || r.state==='recovered' ? '中断・復旧' :
-  r.state==='orphan' ? '旧版の音声のみ復旧' : r.state==='partial' ? '一部保存' : '保存済み';
+const get=(s,k)=>runDB([s],'readonly',t=>t.objectStore(s).get(k));
+const put=(s,v,k)=>runDB([s],'readwrite',t=>k===undefined?t.objectStore(s).put(v):t.objectStore(s).put(v,k));
+const all=s=>runDB([s],'readonly',t=>t.objectStore(s).getAll());
+const clipKeys=id=>runDB(['clips'],'readonly',t=>t.objectStore('clips').getAllKeys(id?clipRange(id):undefined));
+const sessionState=r=>r.state==='recording'||r.state==='recovered'?'中断・復旧':
+  r.state==='orphan'?'旧版の音声のみ復旧':r.state==='partial'?'一部保存':'保存済み';
 
-async function refreshHome() {
-  const p = await get('settings','patient');
-  $('patient').textContent = p ? `${p.name || '—'} (${p.id || '—'})` : '未登録';
-  $('user-info').textContent = p ? `発行元：${p.issuer || '—'} ／ 管理番号：${p.id || '—'} ／ 氏名：${p.name || '—'} ／ シリアル：${p.serial || '—'}` : '未登録';
-  const l = await get('settings','voiceLearning');
-  $('learning').textContent = `学習データ：${(l?.snoreProbs?.length || 0)+(l?.voiceProbs?.length || 0)}件`;
+async function refreshHome(){
+  const p=await get('settings','patient');
+  $('patient').textContent=p?`${p.name||'—'} (${p.id||'—'})`:'未登録';
+  $('user-info').textContent=p?`発行元：${p.issuer||'—'} ／ 管理番号：${p.id||'—'} ／ 氏名：${p.name||'—'} ／ シリアル：${p.serial||'—'}`:'未登録';
+  const l=await get('settings','voiceLearning');
+  $('learning').textContent=`確認・学習データ：${(l?.snoreProbs?.length||0)+(l?.voiceProbs?.length||0)}件`;
 }
-async function register(text,quiet=false) {
-  const m = String(text).match(/slp=([A-Za-z0-9_-]+)/);
-  if (!m) throw new Error('登録コードが見つかりません');
-  const b = m[1].replace(/-/g,'+').replace(/_/g,'/');
-  const p = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b),c=>c.charCodeAt(0))));
-  if (!p || typeof p !== 'object' || !p.id) throw new Error('計測者情報が不正です');
-  await put('settings',p,'patient'); await refreshHome();
-  if (!quiet) note('計測者を登録しました');
+async function register(text,quiet=false){
+  const m=String(text).match(/slp=([A-Za-z0-9_-]+)/);
+  if(!m)throw new Error('登録コードが見つかりません');
+  const b=m[1].replace(/-/g,'+').replace(/_/g,'/');
+  const p=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b),c=>c.charCodeAt(0))));
+  if(!p||typeof p!=='object'||!p.id)throw new Error('計測者情報が不正です');
+  await put('settings',p,'patient');await refreshHome();
+  if(!quiet)note('計測者を登録しました');
 }
-async function registerTest() {
+async function registerTest(){
   await put('settings',{issuer:'DEV',id:'TEST-001',name:'テスト計測者',serial:'0000'},'patient');
-  await refreshHome(); note('テスト計測者を登録しました');
+  await refreshHome();note('テスト計測者を登録しました');
 }
-async function readQR(file) {
-  if (!file) return;
-  if (!('BarcodeDetector' in window)) throw new Error('このブラウザではQR画像読取に未対応です。登録コードを貼り付けてください');
-  const img = await createImageBitmap(file);
-  try {
-    const list = await new BarcodeDetector({formats:['qr_code']}).detect(img);
-    if (!list.length) throw new Error('QRコードを読み取れませんでした');
+async function readQR(file){
+  if(!file)return;
+  if(!('BarcodeDetector' in window))throw new Error('このブラウザではQR画像読取に未対応です。登録コードを貼り付けてください');
+  const img=await createImageBitmap(file);
+  try{
+    const list=await new BarcodeDetector({formats:['qr_code']}).detect(img);
+    if(!list.length)throw new Error('QRコードを読み取れませんでした');
     await register(list[0].rawValue);
-  } finally { img.close(); }
+  }finally{img.close();}
 }
-
 let playURL;
-function clearPlayer() {
-  const p = $('player'); p.pause(); p.removeAttribute('src'); p.load(); p.hidden = true;
-  if (playURL) URL.revokeObjectURL(playURL); playURL = null;
+function clearPlayer(){
+  const p=$('player');p.pause();p.removeAttribute('src');p.load();p.hidden=true;
+  if(playURL)URL.revokeObjectURL(playURL);playURL=null;
 }
-function playBlob(blob) {
-  if (!(blob instanceof Blob)) return note('再生できる音声がありません');
-  clearPlayer(); const p = $('player');
-  p.src = playURL = URL.createObjectURL(blob); p.hidden = false;
+function playBlob(blob){
+  if(!(blob instanceof Blob))return note('再生できる音声がありません');
+  clearPlayer();const p=$('player');p.src=playURL=URL.createObjectURL(blob);p.hidden=false;
   p.play().catch(()=>note('画面下の再生ボタンを押してください'));
 }
 $('player').addEventListener('ended',clearPlayer);
 
-const G = 9.80665;
-function level(samples) {
-  let sum=0; for(const x of samples) sum+=x*x;
+const G=9.80665;
+function level(samples){
+  let sum=0;for(const x of samples)sum+=x*x;
   return 20*Math.log10(Math.max(1e-6,Math.sqrt(sum/(samples.length||1))))+90;
 }
-function merge(chunks) {
-  const x = new Float32Array(chunks.reduce((n,c)=>n+c.length,0));
-  let i=0; for(const c of chunks){x.set(c,i);i+=c.length;} return x;
+function merge(chunks){
+  const x=new Float32Array(chunks.reduce((n,c)=>n+c.length,0));
+  let i=0;for(const c of chunks){x.set(c,i);i+=c.length;}return x;
 }
-function wav(samples,sr) {
+function wav(samples,sr){
   const b=new ArrayBuffer(44+samples.length*2),v=new DataView(b);
   const tag=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
   tag(0,'RIFF');v.setUint32(4,b.byteLength-8,true);tag(8,'WAVE');tag(12,'fmt ');
   v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
   v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
   tag(36,'data');v.setUint32(40,samples.length*2,true);
-  for(let i=0;i<samples.length;i++){const x=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,x*(x<0?32768:32767),true);}
+  for(let i=0;i<samples.length;i++){
+    const x=Math.max(-1,Math.min(1,samples[i]));
+    v.setInt16(44+i*2,x*(x<0?32768:32767),true);
+  }
   return new Blob([b],{type:'audio/wav'});
 }
-function bandRatio(x,sr) {
-  const N=512; if(x.length<N)return 0;
+function bandRatio(x,sr){
+  const N=512;if(x.length<N)return 0;
   let total=0,band=0;
   for(let k=1;k<N/2;k++){
-    const hz=k*sr/N,w=2*Math.PI*k/N;
-    let re=0,im=0;
+    const hz=k*sr/N,w=2*Math.PI*k/N;let re=0,im=0;
     for(let n=0;n<N;n++){re+=x[n]*Math.cos(w*n);im-=x[n]*Math.sin(w*n);}
     const p=re*re+im*im;total+=p;if(hz>=500&&hz<=3400)band+=p;
   }
   return total>0?band/total:0;
 }
+
+const VAD_RATE=16000,VAD_FRAME=512;
 let vad=null,vadLoad=null;
-function initVAD() {
-  return vadLoad ||= (async()=>{
-    try {
-      if(!window.ort) await new Promise((ok,fail)=>{
+function newVADState(){
+  return new ort.Tensor('float32',new Float32Array(128),[2,1,64]);
+}
+function vadRateTensor(){
+  return new ort.Tensor('int64',BigInt64Array.from([16000n]),[1]);
+}
+async function runVADFrame(model,frame,rate,h,c){
+  const input=new ort.Tensor('float32',frame,[1,VAD_FRAME]);
+  const out=await model.run({input,sr:rate,h,c});
+  const p=out.output?.data?.[0];
+  if(!Number.isFinite(p)||p<0||p>1||!out.hn||!out.cn)
+    throw new Error('人声モデルの出力形式が一致しません');
+  return {p,h:out.hn,c:out.cn};
+}
+function initVAD(){
+  return vadLoad||=(async()=>{
+    let model;
+    try{
+      if(!window.ort)await new Promise((ok,fail)=>{
         const s=document.createElement('script');
         s.src='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.14.0/dist/ort.min.js';
         s.onload=ok;s.onerror=fail;document.head.append(s);
       });
       ort.env.wasm.numThreads=1;
-      vad=await ort.InferenceSession.create('https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.7/dist/silero_vad.onnx',{executionProviders:['wasm']});
-      return true;
-    } catch(e){console.warn(e);return false;}
+      model=await ort.InferenceSession.create('https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.7/dist/silero_vad.onnx',{executionProviders:['wasm']});
+      // 読み込みだけでなく、実際に推論できることを確認してから準備完了を表示。
+      await runVADFrame(model,new Float32Array(VAD_FRAME),vadRateTensor(),newVADState(),newVADState());
+      vad=model;return true;
+    }catch(e){console.warn('SomnoLog: VAD準備失敗',e);return false;}
   })();
 }
-async function voiceScore(samples,sr) {
+// 基準音画面の参考スコア。計測中の自動除去とは別。
+async function voiceScore(samples,sr){
   const ratio=bandRatio(samples,sr);
-  if(!vad || samples.length<512)return ratio;
+  if(!vad||samples.length<VAD_FRAME)return ratio;
   try{
-    const input=new ort.Tensor('float32',samples.slice(0,512),[1,512]);
-    const rate=new ort.Tensor('int64',BigInt64Array.from([16000n]),[1]);
-    const h=new ort.Tensor('float32',new Float32Array(128),[2,1,64]);
-    const c=new ort.Tensor('float32',new Float32Array(128),[2,1,64]);
-    const out=await vad.run({input,sr:rate,h,c});
-    const ai=out.output.data[0];
-    return Number.isFinite(ai)?ai*.7+ratio*.3:ratio;
+    const {p}=await runVADFrame(vad,samples.slice(0,VAD_FRAME),vadRateTensor(),newVADState(),newVADState());
+    return p*.7+ratio*.3;
   }catch{return ratio;}
 }
 
-let stream=null,reference=null,starting=false,micBusy=false,calibrating=false;
-async function openPrep(){
-  go('prep');reference=await get('settings','reference');
-  const prefs=await get('settings','audioPrefs');
-  $('threshold').value=prefs?.voiceThreshold??70;$('threshold-text').textContent=$('threshold').value;
-  const learn=await get('settings','voiceLearning');
-  $('learn-info').textContent=learn?.learnedThreshold?`学習値：${Math.round(learn.learnedThreshold*100)}%（自動除去には不使用）`:'学習値：なし';
-  renderPrep();
+function toVoice16k(samples,sr){
+  if(sr===VAD_RATE)return samples;
+  const step=sr/VAD_RATE,x=new Float32Array(Math.floor(samples.length/step));
+  for(let i=0;i<x.length;i++){
+    const a=i*step,b=Math.min(samples.length,(i+1)*step);let sum=0;
+    for(let j=Math.floor(a);j<Math.ceil(b)&&j<samples.length;j++)
+      sum+=samples[j]*Math.max(0,Math.min(b,j+1)-Math.max(a,j));
+    x[i]=sum/(b-a);
+  }
+  return x;
 }
+
+async function classifyEventVoice(samples,sr,gate){
+  const review={label:'unknown',score:0,voiceSpanSec:0,reason:'vad-unavailable'};
+  if(!vad){
+    const ready=await Promise.race([initVAD(),delay(2500).then(()=>false)]);
+    if(!ready||!vad)return review;
+  }
+  try{
+    const model=vad,x=toVoice16k(samples,sr),rate=vadRateTensor();
+    let h=newVADState(),c=newVADState(),peak=0,strong=0,support=0,totalAudible=0;
+    const frames=[];
+    let current=null;
+    const spans=[];
+    // 中程度の人声が約0.6秒以内に戻れば、同じ発話としてつなぐ。
+    const bridge=Math.round(.6*VAD_RATE);
+    for(let i=0;i<x.length;i+=VAD_FRAME){
+      const actual=x.subarray(i,i+VAD_FRAME);
+      const frame=actual.length===VAD_FRAME?actual:new Float32Array(VAD_FRAME);
+      if(frame!==actual)frame.set(actual);
+      const o=await runVADFrame(model,frame,rate,h,c);
+      h=o.h;c=o.c;const p=o.p,n=actual.length,end=i+n;
+      peak=Math.max(peak,p);
+      const audible=level(actual)>=gate-6||p>=.35;
+      if(audible)totalAudible+=n;
+      if(p>=.65)strong+=n;
+      if(p>=.35){
+        support+=n;
+        if(!current||i-current.end>bridge){
+          current={start:i,end,strong:0,support:0};spans.push(current);
+        }
+        current.end=end;current.support+=n;
+        if(p>=.65)current.strong+=n;
+      }
+      frames.push({start:i,end,n,p,audible});
+      if(frames.length%32===0)await delay(0);
+    }
+    const longest=spans.reduce((n,s)=>Math.max(n,s.end-s.start),0);
+    const voiceSpanSec=longest/VAD_RATE;
+    for(const s of spans){
+      const length=s.end-s.start;
+      if(length<3*VAD_RATE||s.strong<.9*VAD_RATE||s.support<.55*length)continue;
+      let other=0,longestOther=0,run=0;
+      for(const f of frames){
+        const inSpan=f.start>=s.start&&f.end<=s.end;
+        const looksOther=f.audible&&(!inSpan||f.p<.35);
+        if(looksOther){other+=f.n;run+=f.n;longestOther=Math.max(longestOther,run);}
+        else run=0;
+      }
+      // 別の音が長く続く、または目立つ場合はイベント全体を捨てない。
+      if(longestOther<.4*VAD_RATE&&other<=.20*totalAudible)
+        return {label:'voice',score:peak,voiceSpanSec:length/VAD_RATE,reason:'sustained-voice'};
+    }
+    if(strong>=.064*VAD_RATE||support>=.16*VAD_RATE||peak>=.85)
+      return {label:'unknown',score:peak,voiceSpanSec,reason:'possible-voice'};
+    return {label:'snore',score:peak,voiceSpanSec,reason:'low-voice-evidence'};
+  }catch(e){
+    console.warn('SomnoLog: 人声判定に失敗',e);
+    if(active)$('vad-state').textContent='一部の判定に失敗・要確認';
+    return {...review,reason:'vad-error'};
+  }
+}
+
+let stream=null,reference=null,starting=false,micBusy=false,calibrating=false;
+async function openPrep(){go('prep');reference=await get('settings','reference');renderPrep();}
 function renderPrep(){
   const mic=!!stream?.getAudioTracks().some(t=>t.readyState==='live');
   $('mic').textContent=mic?'マイク許可済み ✓':'マイクを許可する';
@@ -313,15 +373,14 @@ function releaseMic(){stream?.getTracks().forEach(t=>t.stop());stream=null;}
 function leavePrep(){if(!calibrating&&!starting&&!micBusy){releaseMic();go('home');}}
 async function requestMotion(){
   if(!window.DeviceMotionEvent)throw new Error('このブラウザは体動センサーに対応していません');
-  if(typeof DeviceMotionEvent.requestPermission==='function' && await DeviceMotionEvent.requestPermission()!=='granted')
+  if(typeof DeviceMotionEvent.requestPermission==='function'&&await DeviceMotionEvent.requestPermission()!=='granted')
     throw new Error('体動センサーが許可されていません');
   note('体動センサーの準備ができました。計測画面で値が表示されるか確認できます。');
 }
-function audioGraph(ctx,sourceStream,receive) {
+function audioGraph(ctx,sourceStream,receive){
   const src=ctx.createMediaStreamSource(sourceStream);
   const proc=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();
-  mute.gain.value=0;
-  proc.onaudioprocess=e=>receive(e.inputBuffer.getChannelData(0));
+  mute.gain.value=0;proc.onaudioprocess=e=>receive(e.inputBuffer.getChannelData(0));
   src.connect(proc);proc.connect(mute);mute.connect(ctx.destination);
   return ()=>{proc.onaudioprocess=null;src.disconnect();proc.disconnect();mute.disconnect();};
 }
@@ -343,7 +402,6 @@ async function recordReference(){
   }
 }
 function playSavedReference(){playBlob(reference?.wav);}
-async function saveThreshold(){await put('settings',{voiceThreshold:Number($('threshold').value)},'audioPrefs');}
 
 let active=null;
 const MAX_SECONDS=20;
@@ -400,8 +458,6 @@ async function startRecording(){
     const ctx=new AudioContext();r={ctx,writes:Promise.resolve(),jobs:Promise.resolve(),pre:[],segment:null,
       motion:null,motionAt:0,motionPeak:null,audioAt:0,lastDb:null,seq:0,stopping:false,stopBusy:false,hadError:false};
     await ctx.resume();
-    const prefs=await get('settings','audioPrefs'),learn=await get('settings','voiceLearning');
-    r.threshold=learn?.learnedThreshold??((prefs?.voiceThreshold??70)/100);
     r.rec={id:'rec_'+now+'_'+Math.random().toString(36).slice(2,8),startedAt:now,endedAt:null,state:'recording',
       patient:await get('settings','patient'),reference,timeline:[],events:[],gaps:[],motionUnit:'G'};
     await persist(r);
@@ -410,7 +466,10 @@ async function startRecording(){
     r.disconnect=audioGraph(ctx,stream,x=>onAudio(r,x));
     window.addEventListener('devicemotion',motionEvent);
     r.clock=setInterval(()=>tick(r),1000);r.timer=setInterval(()=>checkpoint(r),5000);tick(r);
-    initVAD().then(ok=>{if(active===r)$('vad-state').textContent=ok?'VAD準備完了':'VAD未使用・長い音声は要確認';});
+    Promise.race([initVAD(),delay(8000).then(()=>false)]).then(ok=>{
+      if(active===r)$('vad-state').textContent=ok?'VAD準備完了':'VAD未準備・音声は要確認';
+    });
+    initVAD().then(ok=>{if(ok&&active===r)$('vad-state').textContent='VAD準備完了';});
     acquireWake(r);
   }catch(e){
     if(r){r.disconnect?.();if(r.ctx.state!=='closed')await r.ctx.close().catch(()=>{});}
@@ -445,71 +504,20 @@ function onAudio(r,buf){
     if(s.silence>=12||s.len>=MAX_SECONDS*sr)finishSegment(r);
   }
 }
-
-// v1.0.26: 人声と判定された実時間が合計3秒以上のイベントを対象にする。
-function toVoice16k(samples,sr){
-  if(sr===16000)return samples;
-  const step=sr/16000,x=new Float32Array(Math.floor(samples.length/step));
-  for(let i=0;i<x.length;i++){
-    const a=i*step,b=Math.min(samples.length,(i+1)*step);
-    let sum=0;
-    for(let j=Math.floor(a);j<Math.ceil(b)&&j<samples.length;j++)
-      sum+=samples[j]*Math.max(0,Math.min(b,j+1)-Math.max(a,j));
-    x[i]=sum/(b-a);
-  }
-  return x;
-}
-
-async function classifyVoice3s(samples,sr,gate){
-  const review={label:'unknown',score:0};
-  if(samples.length<3*sr)return {label:'snore',score:0};
-  try{
-    if(!vad){
-      const ready=await Promise.race([initVAD(),delay(3000).then(()=>false)]);
-      if(!ready||!vad)return review;
-    }
-    const model=vad,x=toVoice16k(samples,sr),frameSize=512;
-    let h=new ort.Tensor('float32',new Float32Array(128),[2,1,64]);
-    let c=new ort.Tensor('float32',new Float32Array(128),[2,1,64]);
-    const rate=new ort.Tensor('int64',BigInt64Array.from([16000n]),[1]);
-    let speech=0,audible=0,peak=0;
-    for(let i=0;i<x.length;i+=frameSize){
-      const actual=x.subarray(i,i+frameSize);
-      const frame=new Float32Array(frameSize);frame.set(actual);
-      const input=new ort.Tensor('float32',frame,[1,frameSize]);
-      const out=await model.run({input,sr:rate,h,c});
-      const p=out.output?.data?.[0];
-      if(!Number.isFinite(p)||!out.hn||!out.cn)return review;
-      h=out.hn;c=out.cn;
-      peak=Math.max(peak,p);
-      if(p>=.75)speech+=actual.length;
-      if(p>=.75||level(actual)>=gate-6)audible+=actual.length;
-    }
-    if(speech>=48000)
-      return {label:speech>=.85*audible?'voice':'unknown',score:peak};
-    // 短い発声は自動除去しない。境界に近い音声は共有前の確認に回す。
-    return {label:speech>=32000?'unknown':'snore',score:peak};
-  }catch(e){
-    console.warn('SomnoLog: 人声判定に失敗しました',e);
-    return review;
-  }
-}
-
 function finishSegment(r){
   const s=r.segment;r.segment=null;if(!s)return;
   const sr=r.ctx.sampleRate,dur=s.len/sr;if(dur<.3)return;
   const id='ev_'+String(++r.seq).padStart(7,'0');
   r.jobs=r.jobs.then(async()=>{
     const x=merge(s.chunks);s.chunks.length=0;
-    const {label,score}=await classifyVoice3s(x,sr,(r.rec.reference?.envDb??40)+10);
-    const meta={id,startSec:s.startSec,durationSec:dur,peakDb:s.peak,label,voiceProb:score};
-    if(label==='voice'){r.rec.events.push(meta);try{await persist(r);}catch(e){r.rec.events.pop();throw e;}return;}
-    const clip={recordId:r.rec.id,id,wav:wav(x,sr),meta};
-    // A checkpoint must not advertise an event before its clip is committed.
+    const {label,score,voiceSpanSec,reason}=await classifyEventVoice(x,sr,(r.rec.reference?.envDb??40)+10);
+    const meta={id,startSec:s.startSec,durationSec:dur,peakDb:s.peak,label,voiceProb:score,voiceSpanSec,voiceReason:reason};
+    const clip=label==='voice'?null:{recordId:r.rec.id,id,wav:wav(x,sr),meta};
     const job=r.writes.catch(()=>{}).then(async()=>{
       const snap={...r.rec,events:[...r.rec.events,meta],savedAt:Date.now()};
-      await runDB(['records','clips'],'readwrite',t=>{
-        t.objectStore('clips').put(clip);t.objectStore('records').put(snap);
+      await runDB(clip?['records','clips']:['records'],'readwrite',t=>{
+        if(clip)t.objectStore('clips').put(clip);
+        t.objectStore('records').put(snap);
       });
       r.rec.events.push(meta);
       if(active===r)$('saved').textContent='端末保存済み：'+new Date(snap.savedAt).toLocaleTimeString();
@@ -590,8 +598,7 @@ async function recoverOrphans(){
     if(await get('records',rid))continue;
     const events=[];
     for(const id of ids){
-      const c=await get('clips',[rid,id]);
-      if(!c?.wav)continue;
+      const c=await get('clips',[rid,id]);if(!c?.wav)continue;
       events.push({startSec:0,durationSec:0,peakDb:0,voiceProb:0,...c.meta,id,label:'unknown',decision:null});
     }
     if(!events.length)continue;
@@ -602,13 +609,13 @@ async function recoverOrphans(){
   }
   note(groups.size?`復旧候補：${groups.size}セッション。カレンダーからご確認ください。`:'未登録の音声クリップは見つかりませんでした。');
 }
-const labelText=e=>e.decision==='voice'||e.label==='voice'?'人声・除外':
-  e.decision==='snore'?'確認済み・いびき':e.label==='snore'?'いびき候補':'不明';
+const labelText=e=>e.label==='voice'&&e.voiceReason==='sustained-voice'?'人声・音声未保存':
+  e.decision==='voice'||e.label==='voice'?'人声・除外':e.decision==='snore'?'確認済み・いびき':
+  e.label==='snore'?'いびき候補':'不明・要確認';
 const one=x=>Number.isFinite(x)?x.toFixed(1):'—';
 async function openDetail(id){
   const r=await get('records',id);if(!r)throw new Error('記録が見つかりません');
-  detail=r;go('detail');
-  const ev=r.events||[];
+  detail=r;go('detail');const ev=r.events||[];
   $('detail-info').textContent=`${new Date(r.startedAt).toLocaleString()} ／ ${sessionState(r)} ／ いびき候補 ${ev.filter(e=>e.label==='snore').length}件・人声 ${ev.filter(e=>e.label==='voice').length}件・不明 ${ev.filter(e=>e.label==='unknown').length}件`;
   $('detail-ref').disabled=!(r.reference?.wav instanceof Blob);
   drawGraph(r);
@@ -691,7 +698,6 @@ async function decide(id,label){
   }finally{decisionBusy=false;renderShare();}
 }
 
-// SomnoLogのモノラル16bit PCM WAVを、音量補正なしで低域通過・変換。
 async function lightWav(blob){
   const v=new DataView(await blob.arrayBuffer());
   if(v.byteLength<44||v.getUint32(0,false)!==0x52494646||v.getUint32(8,false)!==0x57415645||
@@ -717,7 +723,6 @@ async function lightWav(blob){
   }
   return wav(y,16000);
 }
-
 const encoder=new TextEncoder(),PART_TARGET=20*1024*1024;
 const crcTable=Uint32Array.from({length:256},(_,n)=>{
   let c=n;for(let i=0;i<8;i++)c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);return c>>>0;
@@ -729,7 +734,7 @@ async function crc32(blob){
   }}finally{read.releaseLock();}
   return (c^0xffffffff)>>>0;
 }
-class Zip {
+class Zip{
   constructor(){this.parts=[];this.cd=[];this.offset=0;}
   async add(name,blob){
     const n=encoder.encode(name),size=blob.size;
@@ -766,7 +771,7 @@ function exportMeta(r,events,p,audioFiles,missing){
   const {wav:_wav,...ref}=r.reference||{};
   return {...r,reference:r.reference?{...ref,audioFile:p.includeRef?'reference.wav':null}:null,
     events:events.map(e=>({...e,audioFile:audioFiles.get(e.id)||null})),
-    export:{version:'1.0.26',part:p.index+1,parts:p.groups.length,quality:p.quality,
+    export:{version:'1.0.27',part:p.index+1,parts:p.groups.length,quality:p.quality,
       missingAudioEventIds:missing,sessionStatus:sessionState(r),
       note:'events は共有対象のみ。このZIPに音声がないイベントの audioFile は null。'}};
 }
@@ -799,9 +804,7 @@ async function prepareExport(){
     $('download').textContent=`ZIP 1 / ${groups.length} を作成・ダウンロード`;
   }finally{busy=false;renderShare();}
 }
-function fileNameForEvent(e){
-  return 'clips/'+String(e.id).replace(/[^A-Za-z0-9_.-]/g,'_')+'.wav';
-}
+function fileNameForEvent(e){return 'clips/'+String(e.id).replace(/[^A-Za-z0-9_.-]/g,'_')+'.wav';}
 async function downloadNext(){
   const p=plan;if(!p||busy||p.index>=p.groups.length)return;
   busy=true;renderShare();
@@ -822,7 +825,6 @@ async function downloadNext(){
     const blob=zip.finish(),url=URL.createObjectURL(blob),a=document.createElement('a');
     const num=String(p.index+1).padStart(2,'0');
     a.href=url;a.download=`SomnoLog_${p.r.id}_${p.quality}_${num}of${p.groups.length}.zip`;
-    // 自動ダウンロードが止められた場合も、同じファイルをタップして保存できる。
     const info=$('export-info');info.replaceChildren(document.createTextNode('保存されない場合：'),a);
     a.textContent=`ZIP ${p.index+1} を保存（${(blob.size/1048576).toFixed(1)} MiB）`;
     a.click();setTimeout(()=>URL.revokeObjectURL(url),120000);
@@ -830,7 +832,6 @@ async function downloadNext(){
     $('download').textContent=`ZIP ${p.index+1} / ${p.groups.length} を作成・ダウンロード`;
   }finally{busy=false;renderShare();}
 }
-
 act(async()=>{
   await openDB();
   if(location.hash.includes('slp='))try{await register(location.hash,true);}catch(e){note(e.message);}
