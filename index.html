@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>SomnoLog v1.0.25</title>
+<title>SomnoLog v1.0.26</title>
 <style>
 :root{color-scheme:dark;--bg:#0f172a;--card:#1e293b;--line:#334155;--text:#f8fafc;--muted:#b0bfd2;--blue:#38bdf8;--green:#22c55e;--red:#ef4444}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
@@ -19,7 +19,7 @@ canvas{height:190px;background:var(--bg);border-radius:8px}.grid{display:grid;gr
 </head>
 <body>
 <main>
-  <div class="row between"><h1>SomnoLog</h1><small>v1.0.25</small></div>
+  <div class="row between"><h1>SomnoLog</h1><small>v1.0.26</small></div>
   <div id="message" role="status" aria-live="polite"></div>
 
   <section id="home">
@@ -53,7 +53,7 @@ canvas{height:190px;background:var(--bg);border-radius:8px}.grid{display:grid;gr
       <p id="ref-info" class="muted"></p>
     </div>
     <div class="card">
-      <label for="threshold">人声判定しきい値：<strong id="threshold-text">70</strong>%</label>
+      <label for="threshold">旧版しきい値（自動除去には不使用）：<strong id="threshold-text">70</strong>%</label>
       <input id="threshold" type="range" min="20" max="99" value="70"
         oninput="$('threshold-text').textContent=this.value" onchange="act(saveThreshold)">
       <small id="learn-info"></small>
@@ -288,7 +288,7 @@ async function openPrep(){
   const prefs=await get('settings','audioPrefs');
   $('threshold').value=prefs?.voiceThreshold??70;$('threshold-text').textContent=$('threshold').value;
   const learn=await get('settings','voiceLearning');
-  $('learn-info').textContent=learn?.learnedThreshold?`学習値：${Math.round(learn.learnedThreshold*100)}%（計測時に優先）`:'学習値：なし';
+  $('learn-info').textContent=learn?.learnedThreshold?`学習値：${Math.round(learn.learnedThreshold*100)}%（自動除去には不使用）`:'学習値：なし';
   renderPrep();
 }
 function renderPrep(){
@@ -410,7 +410,7 @@ async function startRecording(){
     r.disconnect=audioGraph(ctx,stream,x=>onAudio(r,x));
     window.addEventListener('devicemotion',motionEvent);
     r.clock=setInterval(()=>tick(r),1000);r.timer=setInterval(()=>checkpoint(r),5000);tick(r);
-    initVAD().then(ok=>{if(active===r)$('vad-state').textContent=ok?'VAD準備完了':'帯域判定モード';});
+    initVAD().then(ok=>{if(active===r)$('vad-state').textContent=ok?'VAD準備完了':'VAD未使用・長い音声は要確認';});
     acquireWake(r);
   }catch(e){
     if(r){r.disconnect?.();if(r.ctx.state!=='closed')await r.ctx.close().catch(()=>{});}
@@ -445,17 +445,63 @@ function onAudio(r,buf){
     if(s.silence>=12||s.len>=MAX_SECONDS*sr)finishSegment(r);
   }
 }
+
+// v1.0.26: 人声と判定された実時間が合計3秒以上のイベントを対象にする。
+function toVoice16k(samples,sr){
+  if(sr===16000)return samples;
+  const step=sr/16000,x=new Float32Array(Math.floor(samples.length/step));
+  for(let i=0;i<x.length;i++){
+    const a=i*step,b=Math.min(samples.length,(i+1)*step);
+    let sum=0;
+    for(let j=Math.floor(a);j<Math.ceil(b)&&j<samples.length;j++)
+      sum+=samples[j]*Math.max(0,Math.min(b,j+1)-Math.max(a,j));
+    x[i]=sum/(b-a);
+  }
+  return x;
+}
+
+async function classifyVoice3s(samples,sr,gate){
+  const review={label:'unknown',score:0};
+  if(samples.length<3*sr)return {label:'snore',score:0};
+  try{
+    if(!vad){
+      const ready=await Promise.race([initVAD(),delay(3000).then(()=>false)]);
+      if(!ready||!vad)return review;
+    }
+    const model=vad,x=toVoice16k(samples,sr),frameSize=512;
+    let h=new ort.Tensor('float32',new Float32Array(128),[2,1,64]);
+    let c=new ort.Tensor('float32',new Float32Array(128),[2,1,64]);
+    const rate=new ort.Tensor('int64',BigInt64Array.from([16000n]),[1]);
+    let speech=0,audible=0,peak=0;
+    for(let i=0;i<x.length;i+=frameSize){
+      const actual=x.subarray(i,i+frameSize);
+      const frame=new Float32Array(frameSize);frame.set(actual);
+      const input=new ort.Tensor('float32',frame,[1,frameSize]);
+      const out=await model.run({input,sr:rate,h,c});
+      const p=out.output?.data?.[0];
+      if(!Number.isFinite(p)||!out.hn||!out.cn)return review;
+      h=out.hn;c=out.cn;
+      peak=Math.max(peak,p);
+      if(p>=.75)speech+=actual.length;
+      if(p>=.75||level(actual)>=gate-6)audible+=actual.length;
+    }
+    if(speech>=48000)
+      return {label:speech>=.85*audible?'voice':'unknown',score:peak};
+    // 短い発声は自動除去しない。境界に近い音声は共有前の確認に回す。
+    return {label:speech>=32000?'unknown':'snore',score:peak};
+  }catch(e){
+    console.warn('SomnoLog: 人声判定に失敗しました',e);
+    return review;
+  }
+}
+
 function finishSegment(r){
   const s=r.segment;r.segment=null;if(!s)return;
   const sr=r.ctx.sampleRate,dur=s.len/sr;if(dur<.3)return;
   const id='ev_'+String(++r.seq).padStart(7,'0');
   r.jobs=r.jobs.then(async()=>{
     const x=merge(s.chunks);s.chunks.length=0;
-    let label='snore',score=0;
-    if(r.rec.reference&&s.peak>=r.rec.reference.voiceDb){
-      score=await voiceScore(x,sr);
-      if(score>=r.threshold)label='voice';else if(score>=.30)label='unknown';
-    }
+    const {label,score}=await classifyVoice3s(x,sr,(r.rec.reference?.envDb??40)+10);
     const meta={id,startSec:s.startSec,durationSec:dur,peakDb:s.peak,label,voiceProb:score};
     if(label==='voice'){r.rec.events.push(meta);try{await persist(r);}catch(e){r.rec.events.pop();throw e;}return;}
     const clip={recordId:r.rec.id,id,wav:wav(x,sr),meta};
@@ -720,7 +766,7 @@ function exportMeta(r,events,p,audioFiles,missing){
   const {wav:_wav,...ref}=r.reference||{};
   return {...r,reference:r.reference?{...ref,audioFile:p.includeRef?'reference.wav':null}:null,
     events:events.map(e=>({...e,audioFile:audioFiles.get(e.id)||null})),
-    export:{version:'1.0.25',part:p.index+1,parts:p.groups.length,quality:p.quality,
+    export:{version:'1.0.26',part:p.index+1,parts:p.groups.length,quality:p.quality,
       missingAudioEventIds:missing,sessionStatus:sessionState(r),
       note:'events は共有対象のみ。このZIPに音声がないイベントの audioFile は null。'}};
 }
