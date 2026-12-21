@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SomnoLog v1.0.31</title>
+<title>SomnoLog v1.0.32</title>
 <style>
 :root{color-scheme:dark;background:#0f172a;color:#f8fafc;font:16px/1.5 system-ui,sans-serif}
 *{box-sizing:border-box}body{margin:0}main{max-width:650px;margin:auto;padding:16px 16px 64px}
 h1,h2,p{margin:0 0 10px}h1{font-size:1.45rem}h2{font-size:1.1rem}small{color:#b9c8dc}
 button,select,textarea{font:inherit;color:inherit;background:#334155;border:0;border-radius:9px;padding:9px 12px}
 button:disabled{opacity:.45}.wide{width:100%;margin:4px 0}.primary{background:#38bdf8;color:#082032;font-weight:bold}
-.stop{background:#b91c1c;color:#fff}.card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:14px;margin-bottom:12px}
+.stop{background:#b91c1c;color:white}.card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:14px;margin-bottom:12px}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.between{justify-content:space-between}
 label{display:block;margin:8px 0}audio,textarea,canvas{width:100%}canvas{background:#0f172a}
 .status{white-space:pre-wrap;overflow-wrap:anywhere}.alert{color:#fcd58a}.item{padding:9px 0;border-bottom:1px solid #334155}
@@ -22,15 +22,16 @@ label{display:block;margin:8px 0}audio,textarea,canvas{width:100%}canvas{backgro
 </head>
 <body>
 <main>
-<header class="row between"><h1>SomnoLog</h1><small>v1.0.31</small></header>
-<p id="boot" class="alert">画面を初期化しています。この表示が消えない場合は、公開ページをブラウザで開き直してください。</p>
+<header class="row between"><h1>SomnoLog</h1><small>v1.0.32</small></header>
+<p id="boot" class="alert">画面を初期化しています…</p>
 <p id="notice" class="status alert" role="status" hidden></p>
+<p id="diagnostic" class="status alert" role="status" hidden></p>
 <section id="home">
   <div class="card">計測者：<strong id="patient">確認中</strong></div>
-  <button id="toUser" class="wide" disabled>計測者情報の確認・登録</button>
-  <button id="toPrep" class="wide primary" disabled>計測の準備へ</button>
-  <button id="toCalendar" class="wide" disabled>セッションログ（カレンダー）</button>
-  <button id="recover" class="wide" disabled>旧版の未登録クリップを探す</button>
+  <button id="toUser" class="wide">計測者情報の確認・登録</button>
+  <button id="toPrep" class="wide primary">計測の準備へ</button>
+  <button id="toCalendar" class="wide">セッションログ（カレンダー）</button>
+  <button id="recover" class="wide">旧版の未登録クリップを探す</button>
   <button id="reload" class="wide">ページを更新</button>
 </section>
 <section id="user" hidden>
@@ -48,13 +49,12 @@ label{display:block;margin:8px 0}audio,textarea,canvas{width:100%}canvas{backgro
   <button id="mic" class="wide">マイクを許可する</button>
   <button id="motionPermission" class="wide">体動センサーを許可する</button>
   <button id="refRec" class="wide">基準音を録音（あいうえお・３秒）</button>
-  <button id="refPlay" class="wide">基準音を再生</button><p id="refInfo"></p>
-  </div>
+  <button id="refPlay" class="wide">基準音を再生</button><p id="refInfo"></p></div>
   <div class="card"><h2>文字になった音声は保存しない</h2>
-  <small>初回はモデルを取得します。認識は端末内で行います。文字なし・認識未判定の音声に会話が含まれる場合があります。</small>
+  <small>認識は端末内で行います。文字なし・認識未判定の音声に会話が含まれる場合があります。モデル準備にはマイクを使いません。</small>
   <button id="modelButton" class="wide">文字認識モデルを準備・確認する</button>
   <p id="modelStatus" class="status" role="status">未確認</p></div>
-  <button id="start" class="wide primary">計測を開始する</button>
+  <button id="start" class="wide primary" disabled>計測を開始する</button>
   <button id="prepBack" class="wide">戻る</button>
 </section>
 <section id="record" hidden>
@@ -81,7 +81,7 @@ label{display:block;margin:8px 0}audio,textarea,canvas{width:100%}canvas{backgro
 </section>
 <section id="share" hidden>
   <div class="card"><h2>共有する音声の確認</h2><p id="shareInfo"></p>
-  <small>再生して、共有してよいと確認した音声だけ「いびき」を選んでください。「除外」はZIPに入れない操作で、端末からの削除ではありません。</small>
+  <small>再生して、共有してよいと確認した音声だけ「いびき」を選んでください。「除外」は端末からの削除ではありません。</small>
   <div id="review"></div><div class="row between"><button id="prevReview">前へ</button><small id="reviewPage"></small><button id="nextReview">次へ</button></div></div>
   <div class="card"><h2>ZIP書き出し</h2>
   <label>音声形式 <select id="quality"><option value="light">軽量WAV（16 kHz）</option><option value="original">原音WAV</option></select></label>
@@ -95,35 +95,34 @@ label{display:block;margin:8px 0}audio,textarea,canvas{width:100%}canvas{backgro
 </main>
 <div id="black" hidden>1.5秒長押しで復帰</div>
 <script>
-window.addEventListener('error',function(e){
-  var b=document.getElementById('boot');
+window.addEventListener('error',e=>{
+  const b=document.getElementById('boot');
   if(!b.hidden)b.textContent='画面を起動できませんでした：'+(e.message||'詳細不明');
 });
-document.getElementById('reload').onclick=function(){location.reload();};
+document.getElementById('reload').onclick=()=>location.reload();
 </script>
 <script>
 (() => {
 'use strict';
-const VERSION='1.0.31', RATE=16000, TARGET=20*1024*1024;
-const $=id=>document.getElementById(id), set=(id,text)=>{$(id).textContent=text;};
-const msg=e=>String((e&&e.message)||e||'詳細不明');
+const VERSION='1.0.32',RATE=16000,TARGET=20*1024*1024;
+const $=id=>document.getElementById(id),set=(id,text)=>{$(id).textContent=text;};
+const msg=e=>String(e?.message||e||'詳細不明');
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const num=v=>Number.isFinite(v)?v.toFixed(1):'—';
-const sections=[...document.querySelectorAll('main section')];
-let screen='home', audioURL=null;
 function note(text=''){$('notice').hidden=!text;set('notice',text);}
-function run(fn){try{Promise.resolve(fn()).catch(report);}catch(e){report(e);}}
-function report(e){console.error(e);note('エラー：'+msg(e));}
-function bind(id,fn){$(id).addEventListener('click',()=>run(fn));}
+function run(fn){Promise.resolve().then(fn).catch(e=>{console.error(e);note('エラー：'+msg(e));});}
+function bind(id,fn){$(id).onclick=()=>run(fn);}
 function el(tag,text='',cls=''){const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;}
 function button(text,fn){const b=el('button',text);b.onclick=()=>run(fn);return b;}
+let screen='home',audioURL=null;
 function clearPlayer(){
   if(!audioURL)return;
   const p=$('player');p.pause();p.removeAttribute('src');p.load();p.hidden=true;
   URL.revokeObjectURL(audioURL);audioURL=null;
 }
 function go(id){
-  clearPlayer();screen=id;for(const s of sections)s.hidden=s.id!==id;
+  clearPlayer();screen=id;
+  for(const s of document.querySelectorAll('main section'))s.hidden=s.id!==id;
   note();window.scrollTo(0,0);
 }
 function play(blob){
@@ -155,13 +154,10 @@ function openDB(){
       if(ended){d.close();return;}
       ended=true;clearTimeout(timer);
       d.onversionchange=()=>{d.close();if(dbPromise===attempt)dbPromise=null;};
-      d.onclose=()=>{if(dbPromise===attempt)dbPromise=null;};
-      resolve(d);
+      d.onclose=()=>{if(dbPromise===attempt)dbPromise=null;};resolve(d);
     };
   });
-  dbPromise=attempt;
-  attempt.catch(()=>{if(dbPromise===attempt)dbPromise=null;});
-  return attempt;
+  dbPromise=attempt;attempt.catch(()=>{if(dbPromise===attempt)dbPromise=null;});return attempt;
 }
 async function tx(names,mode,fn){
   const d=await openDB();
@@ -171,7 +167,7 @@ async function tx(names,mode,fn){
       try{t.abort();}catch(_){}
       reject(new Error('端末保存の処理が時間切れになりました。'));
     },15000);
-    t.oncomplete=()=>{clearTimeout(timer);resolve(q?q.result:undefined);};
+    t.oncomplete=()=>{clearTimeout(timer);resolve(q?.result);};
     t.onabort=()=>{clearTimeout(timer);reject(t.error||new Error('端末保存が中断されました。'));};
     try{q=fn(t);}catch(e){clearTimeout(timer);try{t.abort();}catch(_){}reject(e);}
   });
@@ -235,47 +231,82 @@ function wav(x,sr){
   return new Blob([buf],{type:'audio/wav'});
 }
 
+const diagnosticKey='SomnoLog:model-setup:pending:v1';
+const stages=['認識ワーカーの起動','ライブラリの読み込み','モデル・WASMの準備','試験推論'];
+let previousStage='',diagnosticUnavailable=false;
+function showDiagnostic(){
+  const lines=[];
+  if(previousStage)lines.push('前回のモデル準備の完了を確認できませんでした。最後に記録した段階：'+previousStage+'。この表示だけでは原因は特定できません。');
+  if(diagnosticUnavailable)lines.push('端末に診断情報を保存できません。次回起動時に段階を表示できない場合があります。');
+  set('diagnostic',lines.join('\n'));$('diagnostic').hidden=!lines.length;
+}
+try{
+  const s=localStorage.getItem(diagnosticKey);
+  if(stages.includes(s))previousStage=s;
+}catch(_){diagnosticUnavailable=true;}
+function markStage(stage){
+  try{localStorage.setItem(diagnosticKey,stage);}
+  catch(_){diagnosticUnavailable=true;showDiagnostic();}
+}
+function clearStage(){
+  try{localStorage.removeItem(diagnosticKey);}
+  catch(_){diagnosticUnavailable=true;}
+  previousStage='';showDiagnostic();
+}
+
 const WORKER_SOURCE=String.raw`
   const LIB='https://esm.sh/@huggingface/transformers@3.7.2/dist/transformers.web.min.js?bundle&target=es2022';
   const MODEL='onnx-community/whisper-tiny';
-  let engine;
+  let engine,ack=null;
+  function enter(id,stage){
+    return new Promise(resolve=>{
+      ack={id,stage,resolve};
+      self.postMessage({id,kind:'stage',stage});
+    });
+  }
   const transcribe=pcm=>engine(pcm,{language:'japanese',task:'transcribe',return_timestamps:false,do_sample:false});
   self.onmessage=async ({data})=>{
     const {id,type,pcm}=data;
+    if(type==='ack'){
+      if(ack&&ack.id===id&&ack.stage===data.stage){
+        const pending=ack;ack=null;pending.resolve();
+      }
+      return;
+    }
     let stage='ライブラリの読み込み';
-    const progress=(detail='')=>self.postMessage({id,kind:'progress',stage,detail});
     try{
       if(type==='warmup'){
-        if(!engine){
-          progress();
-          const lib=await import(LIB);
-          const {pipeline,env}=lib;
-          if(typeof pipeline!=='function'||!env)throw new Error('認識ライブラリの公開形式が想定と異なります。');
-          stage='モデル・WASMの準備';progress();
-          env.allowLocalModels=false;
-          env.useBrowserCache=true;
-          env.backends.onnx.wasm.numThreads=1;
-          env.backends.onnx.wasm.proxy=false;
-          engine=await pipeline('automatic-speech-recognition',MODEL,{
-            device:'wasm',dtype:'q8',
-            progress_callback:p=>{
-              if(stage!=='モデル・WASMの準備')return;
-              const file=typeof p.file==='string'?p.file:'';
-              if(p.status==='progress'&&Number.isFinite(p.progress))progress(file+' '+Math.floor(p.progress)+'%');
-              else if(['initiate','download','done'].includes(p.status))progress(file);
-            }
-          });
-        }
-        stage='試験推論';progress();
+        await enter(id,stage);
+        const {pipeline,env}=await import(LIB);
+        if(typeof pipeline!=='function'||!env)throw new Error('認識ライブラリの公開形式が想定と異なります。');
+        stage='モデル・WASMの準備';
+        await enter(id,stage);
+        env.allowLocalModels=false;
+        env.useBrowserCache=true;
+        env.backends.onnx.wasm.numThreads=1;
+        env.backends.onnx.wasm.proxy=false;
+        engine=await pipeline('automatic-speech-recognition',MODEL,{
+          device:'wasm',dtype:'q8',
+          progress_callback:p=>{
+            if(stage!=='モデル・WASMの準備')return;
+            const f=typeof p.file==='string'?p.file:'';
+            const percent=p.status==='progress'&&Number.isFinite(p.progress);
+            if(percent||['initiate','download','done'].includes(p.status))
+              self.postMessage({id,kind:'progress',stage,detail:percent?f+' '+Math.floor(p.progress)+'%':f});
+          }
+        });
+        stage='試験推論';
+        await enter(id,stage);
         const probe=await transcribe(new Float32Array(16000));
         if(typeof probe?.text!=='string')throw new Error('認識結果の形式が不正です。');
         self.postMessage({id,kind:'done'});return;
       }
       stage='クリップの認識';
-      if(type!=='recognize'||!engine||!(pcm instanceof Float32Array)||!pcm.length)throw new Error('認識エンジンまたは入力音声を利用できません。');
+      if(type!=='recognize'||!engine||!(pcm instanceof Float32Array)||!pcm.length)
+        throw new Error('認識エンジンまたは入力音声を利用できません。');
       const result=await transcribe(pcm);
       if(typeof result?.text!=='string')throw new Error('認識結果の形式が不正です。');
-      self.postMessage({id,kind:'done',hasText:/[\p{L}\p{N}]/u.test(result.text)});
+      self.postMessage({id,kind:'done',hasText:result.text.trim().length>0});
     }catch(e){
       const detail=type==='warmup'?String(e?.message||e):'認識を完了できませんでした。';
       self.postMessage({id,kind:'error',stage,detail});
@@ -294,43 +325,73 @@ function modelCall(type,pcm,timeout){
   return new Promise((resolve,reject)=>{
     if(request){reject(new Error('認識処理は使用中です。'));return;}
     if(!worker){
+      if(type!=='warmup'){reject(new Error('認識ワーカーが停止しています。'));return;}
       set('modelStatus','認識ワーカーを起動しています…');
       try{
         workerURL=URL.createObjectURL(new Blob([WORKER_SOURCE],{type:'text/javascript'}));
         worker=new Worker(workerURL,{type:'module'});
-      }catch(e){closeModel();reject(new Error('認識ワーカーの起動：'+msg(e)));return;}
+      }catch(e){closeModel();reject(new Error(stages[0]+'：'+msg(e)));return;}
       const w=worker;
       w.onmessage=({data})=>{
         const p=request;if(w!==worker||!p||!data||data.id!==p.id)return;
-        if(data.kind==='progress'){
-          p.stage=data.stage;p.detail=data.detail;
+        if(data.kind==='stage'){
+          if(p.type!=='warmup'||stages.indexOf(data.stage)!==stages.indexOf(p.stage)+1){
+            closeModel(new Error('認識準備の段階通知が不正です。'));return;
+          }
+          p.stage=data.stage;p.detail='';markStage(p.stage);
+          set('modelStatus',p.stage+'中…');
+          try{w.postMessage({id:p.id,type:'ack',stage:p.stage});}
+          catch(e){closeModel(e);}
+        }else if(data.kind==='progress'&&data.stage===p.stage){
+          p.detail=data.detail;
           set('modelStatus',p.stage+'中…'+(p.detail?'\n'+p.detail:''));
-        }else if(data.kind==='error')closeModel(new Error(data.stage+'：'+data.detail));
-        else if(data.kind==='done'){request=null;clearTimeout(p.timer);p.resolve(data);}
+        }else if(data.kind==='error'){
+          closeModel(new Error(data.stage+'：'+data.detail));
+        }else if(data.kind==='done'){
+          if(p.type==='warmup'&&p.stage!==stages[3]){
+            closeModel(new Error('試験推論の完了を確認できません。'));return;
+          }
+          request=null;clearTimeout(p.timer);p.resolve(data);
+        }
       };
-      w.onerror=e=>{if(w===worker)closeModel(new Error((request?.stage||'認識ワーカー')+'：'+(e.message||'処理が停止しました。')));};
-      w.onmessageerror=()=>{if(w===worker)closeModel(new Error('認識結果を受け取れませんでした。'));};
+      w.onerror=e=>{
+        if(w!==worker)return;
+        closeModel(new Error((request?.stage||'認識ワーカー')+'：'+(e.message||'処理が停止しました。')));
+        if(screen==='prep'&&!prepBusy){set('modelStatus','認識ワーカーが停止しました。');renderPrep();}
+      };
+      w.onmessageerror=()=>{
+        if(w!==worker)return;
+        closeModel(new Error('認識結果を受け取れませんでした。'));
+        if(screen==='prep'&&!prepBusy){set('modelStatus','認識ワーカーが停止しました。');renderPrep();}
+      };
     }
-    const p={id:++requestId,stage:type==='warmup'?'認識ワーカーの起動':'クリップの認識',detail:'',resolve,reject};
+    const p={id:++requestId,type,stage:type==='warmup'?stages[0]:'クリップの認識',detail:'',resolve,reject};
     request=p;
     p.timer=setTimeout(()=>{
       if(p===request)closeModel(new Error(p.stage+'：時間切れ'+(p.detail?'（'+p.detail+'）':'')));
     },timeout);
-    try{worker.postMessage({id:p.id,type,pcm},pcm?[pcm.buffer]:[]);}catch(e){closeModel(e);}
+    try{worker.postMessage({id:p.id,type,pcm},pcm?[pcm.buffer]:[]);}
+    catch(e){closeModel(e);}
   });
 }
 async function prepareModel(){
   if(modelReady&&worker)return;
+  clearPlayer();
+  markStage(stages[0]);
   try{
     await modelCall('warmup',undefined,360000);
     if(!worker)throw new Error('試験推論後に認識ワーカーが停止しました。');
-    modelReady=true;set('modelStatus','準備完了：端末内で試験推論できました。');
-  }catch(e){closeModel();set('modelStatus','準備失敗\n'+msg(e));throw e;}
+    modelReady=true;clearStage();
+    set('modelStatus','準備完了：端末内で試験推論できました。');
+  }catch(e){
+    closeModel();clearStage();
+    set('modelStatus','準備失敗\n'+msg(e));throw e;
+  }
 }
 
 let stream=null,reference=null,active=null,prepBusy=false,prepState='idle',prepToken=0;
 const micLive=()=>!!stream&&stream.getAudioTracks().some(t=>t.readyState==='live');
-const hasRef=()=>!!reference&&reference.wav instanceof Blob;
+const hasRef=()=>reference?.wav instanceof Blob;
 function renderPrep(){
   const ready=prepState==='ready',mic=micLive();
   set('mic',mic?'マイク許可済み ✓':'マイクを許可する');
@@ -338,7 +399,7 @@ function renderPrep(){
   $('refRec').disabled=prepBusy||!ready||!mic;
   $('refPlay').disabled=prepBusy||!ready||!hasRef();
   $('modelButton').disabled=prepBusy||modelReady;
-  $('start').disabled=prepBusy||!ready||!mic||!hasRef();
+  $('start').disabled=prepBusy||!ready||!mic||!hasRef()||!modelReady;
   $('prepBack').disabled=prepBusy;$('retry').hidden=prepState!=='error';$('retry').disabled=prepBusy;
   set('refInfo',!ready?'':hasRef()?`環境音の目安：${num(reference.envDb)} ／ 基準音：${num(reference.voiceDb)}`:'基準音はまだありません。');
 }
@@ -377,8 +438,7 @@ async function requestMotion(){
 }
 function audioContext(){
   const C=window.AudioContext||window.webkitAudioContext;
-  if(!C)throw new Error('このブラウザは音声処理に対応していません。');
-  return new C();
+  if(!C)throw new Error('このブラウザは音声処理に対応していません。');return new C();
 }
 async function resume(ctx){
   let timer;
@@ -390,7 +450,7 @@ async function resume(ctx){
   }finally{clearTimeout(timer);}
 }
 function graphAudio(ctx,input,onAudio){
-  const src=ctx.createMediaStreamSource(input), proc=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();
+  const src=ctx.createMediaStreamSource(input),proc=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();
   mute.gain.value=0;proc.onaudioprocess=e=>onAudio(e.inputBuffer.getChannelData(0));
   src.connect(proc);proc.connect(mute);mute.connect(ctx.destination);
   return ()=>{proc.onaudioprocess=null;src.disconnect();proc.disconnect();mute.disconnect();};
@@ -470,14 +530,14 @@ async function wake(r){
 }
 async function startRecording(){
   if(active||prepState!=='ready'||!micLive()||!hasRef())return;
+  if(!modelReady||!worker)throw new Error('先に文字認識モデルを準備してください。');
   clearPlayer();let ctx,r;
   try{
     ctx=audioContext();await resume(ctx);
-    await prepareModel();
-    if(!micLive())throw new Error('マイクが停止しました。再度許可してください。');
-    if(ctx.state!=='running')throw new Error('音声処理が停止しました。画面を表示したまま開始してください。');
     if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
     const patient=await get('settings','patient'),now=Date.now();
+    if(!modelReady||!worker)throw new Error('認識ワーカーが停止しました。');
+    if(!micLive()||ctx.state!=='running')throw new Error('マイクまたは音声処理が停止しました。');
     r={ctx,writes:Promise.resolve(),jobs:Promise.resolve(),pre:[],segment:null,seq:0,pending:0,errors:0,
       audioAt:0,lastDb:null,motionAt:0,motion:null,motionPeak:null,
       rec:{id:'rec_'+now+'_'+Math.random().toString(36).slice(2,8),startedAt:now,endedAt:null,state:'recording',
@@ -553,7 +613,7 @@ async function stopRecording(){
     active=null;go('home');await openDetail(r.rec.id);
     if(r.hadError)note('一部のイベントを端末に保存できませんでした。');
     else if(r.errors)note('認識未判定の音声が端末に残っています。共有前に確認してください。');
-  }catch(e){set('stop','保存を再試行');throw e;}
+  }catch(e){if(active===r)set('stop','保存を再試行');throw e;}
   finally{r.stopBusy=false;$('stop').disabled=false;}
 }
 document.addEventListener('visibilitychange',()=>{
@@ -577,20 +637,23 @@ function state(r){
 function label(e){
   if(e.voiceReason==='stt-text')return '文字認識あり・音声未保存';
   if(e.label==='voice')return '旧版判定・人声除外';
-  if(e.decision==='voice')return '共有から除外';
-  if(e.decision==='snore')return '確認済み・いびき';
-  if(e.voiceReason==='stt-error')return '認識未判定・要確認';
-  if(e.voiceReason==='stt-no-text')return '文字なし・要確認';
-  return '不明・要確認';
+  const verdict=e.voiceReason==='stt-error'?'認識未判定':e.voiceReason==='stt-no-text'?'文字なし':'';
+  if(e.decision==='voice')return '共有から除外'+(verdict?' ／ '+verdict:'');
+  if(e.decision==='snore')return '確認済み・いびき'+(verdict?' ／ '+verdict:'');
+  return (verdict||'不明')+'・要確認';
 }
 async function calendar(delta=0){
   if(delta)month=new Date(month.getFullYear(),month.getMonth()+delta,1);
   const token=++calendarToken;
   go('calendar');$('days').replaceChildren();
   set('month',`${month.getFullYear()}年 ${month.getMonth()+1}月`);set('sessions','読み込んでいます…');
-  const saved=await listRecords();
-  if(token!==calendarToken||screen!=='calendar')return;
-  rows=saved.sort((a,b)=>b.startedAt-a.startedAt);renderCalendar();
+  try{
+    const saved=await listRecords();
+    if(token!==calendarToken||screen!=='calendar')return;
+    rows=saved.sort((a,b)=>b.startedAt-a.startedAt);renderCalendar();
+  }catch(e){
+    if(token===calendarToken&&screen==='calendar'){set('sessions','記録を読み込めませんでした。');throw e;}
+  }
 }
 function renderCalendar(){
   const y=month.getFullYear(),m=month.getMonth(),prefix=`${y}-${m+1}-`,dates=new Set(rows.map(r=>dateKey(new Date(r.startedAt))));
@@ -617,7 +680,9 @@ async function recover(){
   try{
     const known=new Set((await listRecords()).map(r=>r.id)),groups=new Map();
     const keys=await tx(['clips'],'readonly',t=>t.objectStore('clips').getAllKeys());
-    for(const [rid,id] of keys){
+    for(const key of keys){
+      if(!Array.isArray(key)||key.length!==2)continue;
+      const [rid,id]=key;
       if(known.has(rid))continue;
       if(!groups.has(rid))groups.set(rid,[]);groups.get(rid).push(id);
     }
@@ -631,7 +696,9 @@ async function recover(){
       }
       if(!events.length)continue;
       const match=String(rid).match(/^rec_(\d{13})(?:_|$)/);
-      await put('records',{id:rid,startedAt:match?Number(match[1]):Date.now(),endedAt:null,state:'orphan',events,timeline:[],gaps:[]});
+      await tx(['records'],'readwrite',t=>t.objectStore('records').add({
+        id:rid,startedAt:match?Number(match[1]):Date.now(),endedAt:null,state:'orphan',events,timeline:[],gaps:[]
+      }));
       count++;
     }
     note(count?`${count}件を復旧しました。カレンダーから確認してください。`:'未登録の音声は見つかりませんでした。');
@@ -822,7 +889,11 @@ bind('testUser',async()=>{
   await refreshPatient();note('テスト計測者を登録しました。');
 });
 $('qr').addEventListener('change',e=>run(()=>readQR(e.target.files[0])));
-bind('toPrep',()=>{go('prep');set('modelStatus',modelReady?'準備完了':'未確認');return loadPrep();});
+bind('toPrep',()=>{
+  go('prep');
+  set('modelStatus',modelReady?'準備完了':'未確認：計測前にモデルを準備してください。');
+  return loadPrep();
+});
 bind('retry',loadPrep);
 bind('prepBack',()=>{if(!prepBusy){prepToken++;releaseMic();closeModel();go('home');}});
 bind('mic',()=>prepAction(requestMic));
@@ -843,9 +914,7 @@ bind('prevReview',()=>{if(!busy){page--;renderShare();}});
 bind('nextReview',()=>{if(!busy){page++;renderShare();}});
 bind('zip',prepareExport);bind('download',downloadNext);
 $('quality').onchange=invalidate;$('includeRef').onchange=invalidate;
-renderPrep();
-for(const id of ['toUser','toPrep','toCalendar','recover'])$(id).disabled=false;
-$('boot').hidden=true;
+renderPrep();showDiagnostic();$('boot').hidden=true;
 void (async()=>{
   try{
     if(location.hash.includes('slp=')){
