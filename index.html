@@ -3,27 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>SomnoLog v1.0.28</title>
+<title>SomnoLog v1.0.29</title>
 <style>
 :root{color-scheme:dark;background:#0f172a;color:#f8fafc;font:16px/1.5 system-ui,sans-serif}
 *{box-sizing:border-box}body{margin:0}main{max-width:650px;margin:auto;padding:16px 16px 70px}
 h1,h2,p{margin:0 0 10px}h1{font-size:1.4rem}h2{font-size:1.15rem}
-.card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:14px;margin-bottom:12px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:12px;margin-bottom:12px;padding:14px}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.between{justify-content:space-between}
-small,.muted{color:#b9c8dc}button,select,textarea{font:inherit;color:inherit;background:#334155;border:0;border-radius:9px;padding:9px 12px}
+small{color:#b9c8dc}button,select,textarea{font:inherit;color:inherit;background:#334155;border:0;border-radius:9px;padding:9px 12px}
 button:disabled{opacity:.45}button:not(:disabled){cursor:pointer}.wide{width:100%;margin:4px 0}
 .primary{background:#38bdf8;color:#082032;font-weight:700}.stop{background:#b91c1c;color:white}
 textarea,audio,canvas{width:100%}label{display:block;margin:8px 0}.item{padding:9px 0;border-bottom:1px solid #334155}
 canvas{height:190px;background:#0f172a;border-radius:8px}.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
 .grid button{padding:6px 0}.has{box-shadow:inset 0 -3px #38bdf8}.selected{background:#075985}
-#notice{color:#fcd58a;white-space:pre-wrap;margin-bottom:8px}
+#notice,#modelStatus{white-space:pre-wrap;overflow-wrap:anywhere}#notice{color:#fcd58a;margin-bottom:8px}
 #black{position:fixed;inset:0;z-index:10;background:#000;color:#777;display:grid;place-items:center;touch-action:none;user-select:none}
 [hidden],#black[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
-<header class="row between"><h1>SomnoLog</h1><small>v1.0.28</small></header>
+<header class="row between"><h1>SomnoLog</h1><small>v1.0.29</small></header>
 <div id="notice" role="status" aria-live="polite"></div>
 <section id="home">
   <div class="card">計測者：<strong id="patient">未登録</strong></div>
@@ -31,7 +31,7 @@ canvas{height:190px;background:#0f172a;border-radius:8px}.grid{display:grid;grid
   <button class="wide primary" onclick="act(openPrep)">計測の準備へ</button>
   <button class="wide" onclick="act(openCalendar)">セッションログ（カレンダー）</button>
   <button class="wide" onclick="act(recoverOrphans)">旧版の未登録クリップを探す</button>
-  <button class="wide" onclick="if(confirm('ページを更新しますか？')) location.reload()">ページを更新</button>
+  <button class="wide" onclick="if(confirm('ページを更新しますか？'))location.reload()">ページを更新</button>
 </section>
 <section id="user" hidden>
   <div class="card">
@@ -50,11 +50,13 @@ canvas{height:190px;background:#0f172a;border-radius:8px}.grid{display:grid;grid
     <button class="wide" onclick="act(requestMotion)">体動センサーを許可する</button>
     <button id="refRec" class="wide" onclick="act(recordReference)">基準音を録音（あいうえお・３秒）</button>
     <button id="refPlay" class="wide" onclick="playBlob(reference?.wav)">基準音を再生</button>
-    <p id="refInfo" class="muted"></p>
+    <p id="refInfo"></p>
   </div>
   <div class="card">
     <h2>文字になった音声は保存しない</h2>
-    <small>モデルは初回にダウンロードします。認識は端末内で行います。認識できない音や判定に失敗した音は、会話を含むことがあります。</small>
+    <small>モデルは初回にダウンロードします。認識は端末内で行います。文字なし・認識未判定の音声には会話が含まれる場合があります。</small>
+    <button id="modelButton" class="wide" onclick="act(checkModel)">文字認識モデルを準備・確認する</button>
+    <p id="modelStatus" role="status" aria-live="polite">未確認</p>
   </div>
   <button id="start" class="wide primary" onclick="act(startRecording)">計測を開始する</button>
   <button id="prepBack" class="wide" onclick="leavePrep()">戻る</button>
@@ -63,7 +65,7 @@ canvas{height:190px;background:#0f172a;border-radius:8px}.grid{display:grid;grid
   <div class="card">
     <h2 id="clock">00:00:00</h2>
     <p>音量指標：<span id="level">—</span> ／ 体動：<span id="motion">未取得</span></p>
-    <p>イベント：<span id="count">0</span>件 ／ 認識待ち：<span id="pending">0</span>件</p>
+    <p>イベント：<span id="count">0</span>件 ／ 認識・保存待ち：<span id="pending">0</span>件</p>
     <p id="speechState"></p><small id="saved"></small>
   </div>
   <button class="wide" onclick="enterBlack()">黒画面モード</button>
@@ -91,7 +93,7 @@ canvas{height:190px;background:#0f172a;border-radius:8px}.grid{display:grid;grid
 <section id="share" hidden>
   <div class="card">
     <h2>共有する音声の確認</h2><p id="shareInfo"></p>
-    <small>再生して、共有してよいと確認した音声だけ「いびき」を押してください。「除外」はZIPへの同梱を止める操作で、端末からの削除ではありません。</small>
+    <small>再生して、共有してよいと確認した音声だけ「いびき」を押してください。「除外」はZIPに入れない操作です。端末からは削除されません。</small>
     <div id="review"></div>
     <div class="row between"><button onclick="reviewPage(-1)">前へ</button><small id="reviewPage"></small><button onclick="reviewPage(1)">次へ</button></div>
   </div>
@@ -110,19 +112,20 @@ canvas{height:190px;background:#0f172a;border-radius:8px}.grid{display:grid;grid
 <div id="black" hidden>1.5秒長押しで復帰</div>
 <script>
 'use strict';
+const VERSION='1.0.29',RATE=16000,MAX_SECONDS=20;
 const $=id=>document.getElementById(id);
-const sections=[...document.querySelectorAll('main section')];
 const note=text=>{$('notice').textContent=text||'';};
+const errorText=e=>String(e?.message||e||'詳細不明');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const num=x=>Number.isFinite(x)?x.toFixed(1):'—';
-function go(id){clearPlayer();for(const s of sections)s.hidden=s.id!==id;note('');window.scrollTo(0,0);}
-async function act(fn){try{await fn();}catch(e){console.error(e);note('エラー：'+(e?.message||e));}}
+function go(id){clearPlayer();for(const s of document.querySelectorAll('main section'))s.hidden=s.id!==id;note('');window.scrollTo(0,0);}
+async function act(fn){try{await fn();}catch(e){console.error(e);note('エラー：'+errorText(e));}}
 function node(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;}
 function btn(text,fn){const n=node('button',text);n.onclick=()=>act(fn);return n;}
 let playerURL=null;
 function clearPlayer(){
-  const p=$('player');if(!playerURL)return;
-  p.pause();p.removeAttribute('src');p.load();p.hidden=true;
+  if(!playerURL)return;
+  const p=$('player');p.pause();p.removeAttribute('src');p.load();p.hidden=true;
   URL.revokeObjectURL(playerURL);playerURL=null;
 }
 function playBlob(blob){
@@ -177,16 +180,15 @@ async function registerTest(){
 }
 async function readQR(file){
   if(!file)return;
-  if(!window.BarcodeDetector)throw new Error('このブラウザではQR画像を読めません。登録コードを貼り付けてください');
+  if(!window.BarcodeDetector)throw new Error('QR画像読取に未対応です。登録コードを貼り付けてください');
   const image=await createImageBitmap(file);
   try{
-    const results=await new BarcodeDetector({formats:['qr_code']}).detect(image);
-    if(!results.length)throw new Error('QRコードが見つかりません');
-    await register(results[0].rawValue);
+    const list=await new BarcodeDetector({formats:['qr_code']}).detect(image);
+    if(!list.length)throw new Error('QRコードが見つかりません');
+    await register(list[0].rawValue);
   }finally{image.close();}
 }
 
-const RATE=16000,MAX_SECONDS=20;
 function audioLevel(x){
   let sum=0;for(const v of x)sum+=v*v;
   return 90+20*Math.log10(Math.max(1e-6,Math.sqrt(sum/(x.length||1))));
@@ -214,49 +216,59 @@ function wav(x,sr){
   v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
   tag(36,'data');v.setUint32(40,x.length*2,true);
   for(let i=0;i<x.length;i++){
-    const a=Math.max(-1,Math.min(1,x[i]));v.setInt16(44+i*2,a*(a<0?32768:32767),true);
+    const a=Math.max(-1,Math.min(1,x[i]));
+    v.setInt16(44+i*2,a*(a<0?32768:32767),true);
   }
   return new Blob([b],{type:'audio/wav'});
 }
 
-// Workers receive only a copy of the PCM, never a microphone stream.
-// The recognized string never leaves the Worker.
-const WORKER_SOURCE=`
-  import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js';
-  env.allowLocalModels=false;
-  env.useBrowserCache=true;
-  env.backends.onnx.wasm.numThreads=1;
-  env.backends.onnx.wasm.proxy=false;
-  env.backends.onnx.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/';
-  let engine;
+const WORKER_SOURCE=String.raw`
+  const LIB='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.web.min.js';
+  const MODEL='onnx-community/whisper-tiny';
+  let engine=null;
+  const transcribe=pcm=>engine(pcm,{language:'japanese',task:'transcribe',return_timestamps:false,do_sample:false});
   self.onmessage=async ({data})=>{
     const {id,type,pcm}=data;
+    let stage='ライブラリの読み込み';
+    const status=(stage,detail='')=>self.postMessage({id,kind:'progress',stage,detail});
     try{
-      if(!engine)engine=await pipeline(
-        'automatic-speech-recognition','onnx-community/whisper-tiny',
-        {device:'wasm',dtype:'q8'}
-      );
-      const run=async samples=>engine(samples,{
-        language:'japanese',task:'transcribe',return_timestamps:false,do_sample:false
-      });
       if(type==='warmup'){
-        const probe=await run(new Float32Array(16000));
-        if(typeof probe?.text!=='string')throw new Error('Invalid recognition result');
-        self.postMessage({id,ok:true});return;
+        if(!engine){
+          status(stage);
+          const {pipeline,env}=await import(LIB);
+          stage='モデル・WASMの準備';status(stage);
+          env.allowLocalModels=false;
+          env.useBrowserCache=true;
+          env.backends.onnx.wasm.numThreads=1;
+          env.backends.onnx.wasm.proxy=false;
+          engine=await pipeline('automatic-speech-recognition',MODEL,{
+            device:'wasm',dtype:'q8',
+            progress_callback:p=>{
+              const file=typeof p.file==='string'?p.file:'';
+              if(p.status==='progress'&&Number.isFinite(p.progress))status(stage,file+' '+Math.floor(p.progress)+'%');
+              else if(p.status==='initiate'||p.status==='download'||p.status==='done')status(stage,file);
+            }
+          });
+        }
+        stage='試験推論';status(stage);
+        const probe=await transcribe(new Float32Array(16000));
+        if(typeof probe?.text!=='string')throw new Error('認識結果の形式が不正です');
+        self.postMessage({id,kind:'done'});return;
       }
-      if(type!=='recognize'||!(pcm instanceof Float32Array)||!pcm.length)
-        throw new Error('Invalid PCM');
-      const result=await run(pcm);
-      if(typeof result?.text!=='string')throw new Error('Invalid recognition result');
-      // Letters and numbers, including Japanese characters. Not punctuation alone.
-      const hasText=/[\\p{L}\\p{N}]/u.test(result.text);
-      self.postMessage({id,ok:true,hasText});
-    }catch{
-      self.postMessage({id,ok:false});
+      stage='クリップの認識';
+      if(type!=='recognize'||!engine||!(pcm instanceof Float32Array)||!pcm.length)
+        throw new Error('認識エンジンまたはPCMを利用できません');
+      const result=await transcribe(pcm);
+      if(typeof result?.text!=='string')throw new Error('認識結果の形式が不正です');
+      self.postMessage({id,kind:'done',hasText:/[\p{L}\p{N}]/u.test(result.text)});
+    }catch(e){
+      const detail=type==='warmup'?String(e?.message||e):'認識を完了できませんでした';
+      self.postMessage({id,kind:'error',stage,detail});
     }
   };
 `;
-let speech=null,speechURL=null,nextRequest=0,request=null,speechReady=false;
+let speech=null,speechURL=null,request=null,requestId=0,speechReady=false;
+const modelStatus=text=>{$('modelStatus').textContent=text;};
 function closeSpeech(error){
   speech?.terminate();speech=null;speechReady=false;
   if(speechURL)URL.revokeObjectURL(speechURL);speechURL=null;
@@ -267,39 +279,70 @@ function speechCall(type,pcm,ms){
   return new Promise((resolve,reject)=>{
     if(request)return reject(new Error('音声認識が使用中です'));
     if(!speech){
-      speechURL=URL.createObjectURL(new Blob([WORKER_SOURCE],{type:'text/javascript'}));
-      try{speech=new Worker(speechURL,{type:'module'});}
-      catch(e){closeSpeech();throw e;}
+      modelStatus('認識ワーカーの起動中…');
+      try{
+        speechURL=URL.createObjectURL(new Blob([WORKER_SOURCE],{type:'text/javascript'}));
+        speech=new Worker(speechURL,{type:'module'});
+      }catch(e){closeSpeech();throw new Error('認識ワーカーの起動：'+errorText(e));}
       const worker=speech;
       worker.onmessage=({data})=>{
         if(speech!==worker||!request||data?.id!==request.id)return;
-        if(!data.ok)return closeSpeech(new Error('音声認識モデルの読み込みまたは推論に失敗しました'));
-        const p=request;request=null;clearTimeout(p.timer);p.resolve(data);
+        if(data.kind==='progress'){
+          request.stage=data.stage;request.detail=data.detail;
+          modelStatus(data.stage+'中…'+(data.detail?'\n'+data.detail:''));
+        }else if(data.kind==='error'){
+          closeSpeech(new Error(data.stage+'：'+data.detail));
+        }else if(data.kind==='done'){
+          const p=request;request=null;clearTimeout(p.timer);p.resolve(data);
+        }
       };
-      worker.onerror=()=>{if(speech===worker)closeSpeech(new Error('音声認識を起動できませんでした'));};
-      worker.onmessageerror=()=>{if(speech===worker)closeSpeech(new Error('認識結果を取得できませんでした'));};
+      worker.onerror=e=>{
+        if(speech===worker)closeSpeech(new Error((request?.stage||'認識ワーカー')+'：'+(e.message||'ワーカーが停止しました')));
+      };
+      worker.onmessageerror=()=>{
+        if(speech===worker)closeSpeech(new Error('認識結果を受け取れませんでした'));
+      };
     }
-    const id=++nextRequest;
-    request={id,resolve,reject,timer:setTimeout(()=>closeSpeech(new Error('音声認識が時間切れになりました')),ms)};
+    const id=++requestId,p={id,resolve,reject,stage:type==='warmup'?'認識ワーカーの起動':'クリップの認識',detail:''};
+    request=p;
+    p.timer=setTimeout(()=>{
+      if(request===p)closeSpeech(new Error(p.stage+'：時間切れ'+(p.detail?'（'+p.detail+'）':'')));
+    },ms);
     try{speech.postMessage({id,type,pcm},pcm?[pcm.buffer]:[]);}
     catch(e){closeSpeech(e);}
   });
 }
+async function prepareModel(){
+  if(speechReady&&speech)return;
+  try{
+    await speechCall('warmup',undefined,360000);
+    speechReady=true;modelStatus('準備完了：端末内で試験推論できました。');
+  }catch(e){
+    closeSpeech();modelStatus('準備失敗\n'+errorText(e));throw e;
+  }
+}
 
 let stream=null,reference=null,prepBusy=false,active=null;
 async function openPrep(){
-  reference=await get('settings','reference');go('prep');renderPrep();
+  reference=await get('settings','reference');
+  go('prep');modelStatus(speechReady?'準備完了':'未確認');renderPrep();
 }
 function renderPrep(){
   const mic=!!stream?.getAudioTracks().some(t=>t.readyState==='live');
   $('mic').textContent=mic?'マイク許可済み ✓':'マイクを許可する';
   $('mic').disabled=prepBusy;$('refRec').disabled=prepBusy||!mic;
   $('start').disabled=prepBusy||!mic||!reference;$('prepBack').disabled=prepBusy;
+  $('modelButton').disabled=prepBusy||speechReady;
   $('refPlay').disabled=prepBusy||!(reference?.wav instanceof Blob);
   $('refInfo').textContent=reference?`環境音の目安：${num(reference.envDb)} ／ 基準音：${num(reference.voiceDb)}`:'基準音はまだありません';
 }
+async function checkModel(){
+  if(prepBusy)return;
+  prepBusy=true;renderPrep();note('');
+  try{await prepareModel();}finally{prepBusy=false;renderPrep();}
+}
 function releaseMic(){stream?.getTracks().forEach(t=>t.stop());stream=null;}
-function leavePrep(){if(!prepBusy){releaseMic();go('home');}}
+function leavePrep(){if(!prepBusy){releaseMic();closeSpeech();go('home');}}
 async function requestMic(){
   if(prepBusy)return;
   prepBusy=true;renderPrep();
@@ -339,6 +382,7 @@ async function recordReference(){
     prepBusy=false;$('refRec').textContent='基準音を録音（あいうえお・３秒）';renderPrep();
   }
 }
+
 const elapsed=r=>(Date.now()-r.rec.startedAt)/1000;
 const motionNow=r=>Date.now()-r.motionAt<=3000?r.motion:null;
 function handleMotion(e){
@@ -355,7 +399,8 @@ function tick(r){
   $('clock').textContent=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(v=>String(v).padStart(2,'0')).join(':');
   $('level').textContent=num(r.lastDb);$('motion').textContent=motionNow(r)==null?'未取得':r.motion.toFixed(3)+' G';
   $('count').textContent=r.rec.events.length;$('pending').textContent=r.pending;
-  $('speechState').textContent=r.recognitionErrors?`認識失敗：${r.recognitionErrors}件（音声は要確認）`:'文字認識：準備完了';
+  $('speechState').textContent=(speechReady?'文字認識：動作中':'文字認識：停止中')+
+    (r.recognitionErrors?` ／ 未判定：${r.recognitionErrors}件`:'');
 }
 function sampleTimeline(r){
   const t=elapsed(r);
@@ -377,7 +422,7 @@ function saveRecord(r,meta=null,clip=null){
 }
 function storageError(r,e){
   r.hadError=true;console.error(e);
-  if(active===r)$('saved').textContent='保存エラー：'+(e?.message||e);
+  if(active===r)$('saved').textContent='保存エラー：'+errorText(e);
 }
 function checkpoint(r){
   if(r.stopping||r.checkpointPending)return;
@@ -394,30 +439,28 @@ async function wake(r){
 }
 async function startRecording(){
   if(active||prepBusy||!stream||!reference)return;
-  prepBusy=true;renderPrep();clearPlayer();
+  prepBusy=true;renderPrep();clearPlayer();note('');
   let ctx,r;
   try{
-    // Resume from the button gesture, before the model download.
     ctx=new AudioContext();await ctx.resume();
-    note('文字認識モデルを準備しています。初回はダウンロードに時間がかかります。');
-    await speechCall('warmup',undefined,240000);speechReady=true;
+    await prepareModel();
     if(!stream.getAudioTracks().some(t=>t.readyState==='live'))throw new Error('マイクが停止しました。マイクを許可し直してください');
-    if(ctx.state!=='running')throw new Error('マイクの処理が一時停止しました。画面を開いた状態で開始してください');
+    if(ctx.state!=='running')throw new Error('マイクの処理が一時停止しました。画面を開いて再度開始してください');
     if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
     const patient=await get('settings','patient'),now=Date.now();
     r={ctx,writes:Promise.resolve(),jobs:Promise.resolve(),segment:null,pre:[],seq:0,pending:0,recognitionErrors:0,
       lastDb:null,audioAt:0,motion:null,motionAt:0,motionPeak:null,stopping:false,stopBusy:false,
       rec:{id:'rec_'+now+'_'+Math.random().toString(36).slice(2,8),startedAt:now,endedAt:null,
-        state:'recording',patient,reference,timeline:[],events:[],gaps:[],motionUnit:'G',appVersion:'1.0.28'}};
+        state:'recording',patient,reference,timeline:[],events:[],gaps:[],motionUnit:'G',appVersion:VERSION}};
+    r.disconnect=audioGraph(ctx,stream,x=>{if(active===r)onAudio(r,x);});
     await saveRecord(r);
-    r.disconnect=audioGraph(ctx,stream,x=>onAudio(r,x));
     active=r;go('record');$('stop').disabled=false;$('stop').textContent='計測を停止する';
     $('saved').textContent='計測開始を保存しました';
     window.addEventListener('devicemotion',handleMotion);
     r.uiTimer=setInterval(()=>tick(r),1000);r.saveTimer=setInterval(()=>checkpoint(r),5000);
     tick(r);wake(r);
   }catch(e){
-    closeSpeech();r?.disconnect?.();
+    r?.disconnect?.();
     if(ctx&&ctx.state!=='closed')await ctx.close().catch(()=>{});
     if(active===r)active=null;throw e;
   }finally{prepBusy=false;renderPrep();}
@@ -432,9 +475,7 @@ function onAudio(r,buffer){
   r.audioAt=now;r.lastDb=dbValue;
   const gate=(r.rec.reference?.envDb??40)+10;
   if(!r.segment){
-    if(dbValue<gate){
-      r.pre.push(x);if(r.pre.length>6)r.pre.shift();return;
-    }
+    if(dbValue<gate){r.pre.push(x);if(r.pre.length>6)r.pre.shift();return;}
     const chunks=[...r.pre,x],length=chunks.reduce((n,c)=>n+c.length,0);
     r.segment={chunks,length,startSec:Math.max(0,elapsed(r)-length/sr),peakDb:dbValue,quiet:0};
     r.pre=[];return;
@@ -446,32 +487,31 @@ function onAudio(r,buffer){
 function finishSegment(r){
   const s=r.segment;r.segment=null;if(!s?.length)return;
   const id='ev_'+String(++r.seq).padStart(7,'0'),sr=r.ctx.sampleRate;
-  // Limit the number of raw clips waiting in memory on slow devices.
-  // An overloaded clip is explicitly unjudged, not reported as "no text".
-  const overloaded=r.pending>=4;
+  const recognize=speechReady&&r.pending<4;
   r.pending++;
   const work=async()=>{
     try{
       const x=merge(s.chunks,s.length);s.chunks.length=0;
       let reason='stt-error';
-      if(!overloaded&&speechReady){
+      if(recognize&&speechReady){
         try{
           const result=await speechCall('recognize',pcm16k(x,sr),90000);
           if(typeof result.hasText!=='boolean')throw new Error('認識結果が不正です');
           reason=result.hasText?'stt-text':'stt-no-text';
-        }catch{closeSpeech();}
+        }catch(e){
+          console.warn('SomnoLog: クリップの文字認識に失敗しました',e);
+          closeSpeech();
+        }
       }
       if(reason==='stt-error')r.recognitionErrors++;
       const excluded=reason==='stt-text';
       const meta={id,startSec:s.startSec,durationSec:s.length/sr,peakDb:s.peakDb,
         label:excluded?'voice':'unknown',voiceProb:null,voiceReason:reason};
-      const clip=excluded?null:{recordId:r.rec.id,id,wav:wav(x,sr),meta};
-      await saveRecord(r,meta,clip);
+      await saveRecord(r,meta,excluded?null:{recordId:r.rec.id,id,wav:wav(x,sr),meta});
     }catch(e){storageError(r,e);}
     finally{r.pending--;if(active===r)tick(r);}
   };
-  if(overloaded||!speechReady)void work();
-  else r.jobs=r.jobs.then(work);
+  if(recognize)r.jobs=r.jobs.then(work);else void work();
 }
 async function stopRecording(){
   const r=active;if(!r||r.stopBusy)return;
@@ -484,12 +524,11 @@ async function stopRecording(){
       if(r.ctx.state!=='closed')await r.ctx.close().catch(()=>{});
       if(r.wake&&!r.wake.released)await r.wake.release().catch(()=>{});
     }
-    await r.jobs;
-    while(r.pending)await sleep(50);
-    closeSpeech();
-    r.rec.state=r.hadError?'partial':'complete';await saveRecord(r);
+    await r.jobs;while(r.pending)await sleep(50);
+    closeSpeech();r.rec.state=r.hadError?'partial':'complete';await saveRecord(r);
     active=null;await openDetail(r.rec.id);
     if(r.hadError)note('一部のイベントを端末に保存できませんでした。');
+    else if(r.recognitionErrors)note('認識未判定の音声は端末に残っています。共有前にご確認ください。');
   }catch(e){$('stop').textContent='保存を再試行';throw e;}
   finally{r.stopBusy=false;$('stop').disabled=false;}
 }
@@ -507,7 +546,7 @@ let monthCursor=new Date(),chosenDay=null,calendarRows=[],detail=null;
 const dateKey=d=>`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
 const stateText=r=>r.state==='recording'||r.state==='recovered'?'中断・途中保存':
   r.state==='orphan'?'旧版の音声のみ復旧':r.state==='partial'?'一部保存':'保存済み';
-function sortedEvents(r){return [...(r.events||[])].sort((a,b)=>(a.startSec??0)-(b.startSec??0));}
+const sortedEvents=r=>[...(r.events||[])].sort((a,b)=>(a.startSec??0)-(b.startSec??0));
 async function openCalendar(change=0){
   if(change)monthCursor=new Date(monthCursor.getFullYear(),monthCursor.getMonth()+change,1);
   calendarRows=(await records()).sort((a,b)=>b.startedAt-a.startedAt);
@@ -564,14 +603,14 @@ function labelText(e){
   if(e.voiceReason==='stt-no-text')return '文字なし・要確認';
   return e.label==='snore'?'旧版のいびき候補・要確認':'不明・要確認';
 }
-function mayHaveAudio(e){return e.label!=='voice'&&e.voiceReason!=='stt-text';}
+const mayHaveAudio=e=>e.label!=='voice'&&e.voiceReason!=='stt-text';
 async function playClip(rid,id){playBlob((await get('clips',[rid,id]))?.wav);}
 async function openDetail(id){
   const r=await get('records',id);if(!r)throw new Error('記録が見つかりません');
   detail=r;go('detail');const events=sortedEvents(r);
-  const textCount=events.filter(e=>e.voiceReason==='stt-text').length;
+  const texts=events.filter(e=>e.voiceReason==='stt-text').length;
   const failed=events.filter(e=>e.voiceReason==='stt-error').length;
-  $('detailInfo').textContent=`${new Date(r.startedAt).toLocaleString()} ／ ${stateText(r)} ／ ${events.length}件（文字あり・未保存 ${textCount}件、認識未判定 ${failed}件）`;
+  $('detailInfo').textContent=`${new Date(r.startedAt).toLocaleString()} ／ ${stateText(r)} ／ ${events.length}件（文字あり・未保存 ${texts}件、認識未判定 ${failed}件）`;
   $('detailRef').disabled=!(r.reference?.wav instanceof Blob);
   drawGraph(r);const box=$('events');box.replaceChildren();
   if(!events.length)box.append(node('small','イベントはありません'));
@@ -696,7 +735,7 @@ function zipMetadata(p,files,missing){
   const {wav:unused,...ref}=p.r.reference||{};
   return {...p.r,reference:p.r.reference?{...ref,audioFile:p.includeRef?'reference.wav':null}:null,
     events:p.selected.map(e=>({...e,audioFile:files.get(e.id)||null})),
-    export:{version:'1.0.28',part:p.index+1,parts:p.groups.length,quality:p.quality,
+    export:{version:VERSION,part:p.index+1,parts:p.groups.length,quality:p.quality,
       sessionStatus:stateText(p.r),missingAudioEventIds:missing}};
 }
 async function prepareExport(){
@@ -754,8 +793,8 @@ async function downloadNext(){
 }
 act(async()=>{
   await openDB();
-  if(location.hash.includes('slp=')){
-    try{await register(location.hash,true);}catch(e){note(e.message);}
+  if(location.hash.includes('slp='')){
+    try{await register(location.hash,true);}catch(e){note(errorText(e));}
   }
   await refreshPatient();renderPrep();
 });
