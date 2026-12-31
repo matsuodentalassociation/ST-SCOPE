@@ -1,10 +1,10 @@
-/<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="manifest" href="manifest.json">
+<meta http-equiv="Cache-Control" content="no-cache">
 <title>睡眠記録</title>
 <style>
   body{font-family:sans-serif;margin:0;padding:16px;background:#f4f5f8;color:#222}
@@ -16,32 +16,52 @@
   audio,input[type=range]{width:100%}
   table{width:100%;border-collapse:collapse;font-size:13px}
   td,th{border:1px solid #ccc;padding:4px}
-  #night{display:none;position:fixed;inset:0;background:#000;color:#555;text-align:center;padding-top:30vh}
-  #night button{background:#222;color:#777}
-  @media print{button,select,audio,input,#home,#night{display:none!important}body{background:#fff}}
+  #ver{font-size:12px;color:#777}
+  #night{display:none;position:fixed;inset:0;background:#111;color:#888;text-align:center;padding-top:30vh;z-index:100}
+  #night button{background:#333;color:#aaa}
+
+  html.is-black-screen,body.is-black-screen{background:#000!important;overflow:hidden!important;overscroll-behavior:none!important;touch-action:none}
+  #black-screen{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;box-sizing:border-box;background:#000;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#756f61;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  #black-screen[hidden]{display:none!important}
+  #black-clock{font-size:64px;font-weight:300;font-variant-numeric:tabular-nums}
+  #black-help{margin-top:16px;font-size:13px;color:#555}
+  #black-progress{width:160px;height:3px;background:rgba(255,255,255,.1);margin-top:20px;border-radius:2px;overflow:hidden}
+  #black-progress-bar{width:0;height:100%;background:#756f61}
+
+  @media print{button,select,audio,input,#home,#night,#black-screen{display:none!important}body{background:#fff}}
 </style>
 </head>
 <body>
 <div id="home">
   <h2>睡眠記録</h2>
   <p>充電器につなぎ、この画面を開いたまま使ってね。</p>
-  <button id="test">寝息テスト(30秒)</button>
   <button id="start">開始</button>
   <div id="msg"></div>
   <div id="list"></div>
+  <p id="ver"></p>
+  <button id="update">最新版を確認</button>
 </div>
 <div id="report"></div>
 <div id="night">
   <p>記録中</p><p id="status"></p>
+  <button id="dark">黒画面にする</button>
   <button id="stop">終了</button>
+</div>
+<div id="black-screen" hidden>
+  <div id="black-clock">00:00</div>
+  <div id="black-help">画面を1.5秒長押しすると戻ります</div>
+  <div id="black-progress"><div id="black-progress-bar"></div></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
 <script>
+const APP_VERSION = 2; // 修正するたびに1増やす
+const REPO = 'matsuodentalassociation/ST-SCOPE';
+const SW_CACHE = 'sleep-v4'; // sw.js の CACHE と同じ名前
 const RATE = 32000, FRAME = 3200, RING = RATE * 200;
 const KEEP_DAYS = 14, MAX_SNORE = 120, MAX_PAUSE = 30;
 const $ = id => document.getElementById(id);
-let db, ctx, stream, wake, S = null;
+let db, ctx, stream, wake, S = null, starting = false, checking = false;
 
 /* ---------- 保存 ---------- */
 const req = r => new Promise((ok, ng) => { r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); });
@@ -101,11 +121,56 @@ async function keepAwake() {
   catch { if (S) $('status').textContent = '画面の自動ロックを手動でオフにしてね'; }
 }
 
+/* ---------- 黒画面 ---------- */
+const HOLD_MS = 1500;
+let clockTimer, holdTimer, holdFrame;
+
+function updateClock() {
+  $('black-clock').textContent = new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+}
+function enterBlackScreen() {
+  document.documentElement.classList.add('is-black-screen');
+  document.body.classList.add('is-black-screen');
+  $('black-screen').hidden = false;
+  updateClock();
+  clearInterval(clockTimer);
+  clockTimer = setInterval(updateClock, 1000);
+  document.documentElement.requestFullscreen?.().catch(() => {});
+}
+function cancelHold() {
+  clearTimeout(holdTimer);
+  cancelAnimationFrame(holdFrame);
+  $('black-progress-bar').style.width = '0';
+}
+// 録音は続くので、ここではスリープ防止を解除しない
+function exitBlackScreen() {
+  cancelHold();
+  clearInterval(clockTimer);
+  $('black-screen').hidden = true;
+  document.documentElement.classList.remove('is-black-screen');
+  document.body.classList.remove('is-black-screen');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+$('black-screen').addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  cancelHold();
+  const from = performance.now();
+  const progress = () => {
+    $('black-progress-bar').style.width = Math.min(100, (performance.now() - from) / HOLD_MS * 100) + '%';
+    holdFrame = requestAnimationFrame(progress);
+  };
+  progress();
+  holdTimer = setTimeout(exitBlackScreen, HOLD_MS);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(n => $('black-screen').addEventListener(n, cancelHold));
+$('black-screen').addEventListener('contextmenu', e => e.preventDefault());
+
 /* ---------- 解析 ---------- */
-function newSession(test) {
-  return { test, ring: new Int16Array(RING), pos: 0, levels: [], floor: -60, frames: 0, cur: null,
+function newSession() {
+  return { ring: new Int16Array(RING), pos: 0, levels: [], floor: -60, frames: 0, cur: null,
     quiet: 0, recent: [], pending: [], last: Date.now(), hp: 0, px: 0, bucket: -1,
-    bursts: 0, snore: null, snoreEnd: 0, cut: 0, saving: Promise.resolve(),
+    snore: null, snoreEnd: 0, cut: 0, saving: Promise.resolve(),
     night: { id: Date.now(), sec: 0, snoreSec: 0, moves: 0, timeline: [], breaks: [], events: [], keep: false } };
 }
 
@@ -148,7 +213,7 @@ function onFrame(x) {
     onBurst(S.cur); S.cur = null;
   }
   flush(false);
-  if (!S.test && S.frames % 600 === 0) saveNight();
+  if (S.frames % 600 === 0) saveNight();
 }
 
 function rhythmic(a) {
@@ -161,8 +226,6 @@ function rhythmic(a) {
 function onBurst(b) {
   const n = S.night, dur = b.e - b.s;
   if (dur < 0.2) return;
-  S.bursts++;
-  if (S.test) return;
   const zcr = b.zc / b.frames, last = S.recent[S.recent.length - 1];
   const gap = last ? b.s - last.e : 0, wasRhythm = rhythmic(S.recent);
   if (wasRhythm && gap >= 10 && gap <= 120) {
@@ -233,56 +296,101 @@ async function saveClip(clip) {
 const saveNight = () => req(os('nights', 'readwrite').put(S.night));
 
 /* ---------- 操作 ---------- */
-async function begin(test) {
+async function begin() {
+  if (S || starting) return;
   $('msg').textContent = '';
   if (!window.lamejs) return $('msg').textContent = '部品を読み込めないわ。通信を確認してね。';
+  starting = true; $('start').disabled = true;
   try {
     navigator.storage?.persist?.();
-    S = newSession(test);
+    S = newSession();
     await startMic();
-  } catch (e) {
-    S = null; await stopMic();
-    return $('msg').textContent = '開始できないわ: ' + e.message;
-  }
-  if (test) {
-    $('msg').textContent = '寝る位置で、静かに寝息を立ててね…';
-    $('test').disabled = $('start').disabled = true;
-    setTimeout(async () => {
-      const pcm = S.ring.slice(0, S.pos), count = S.bursts;
-      S = null; await stopMic();
-      const blob = await mp3(pcm);
-      $('test').disabled = $('start').disabled = false;
-      $('msg').innerHTML = `<p>検知した音: ${count}回</p><div class="card"></div>`;
-      scope($('msg').querySelector('.card'), { at: Date.now() - 30000, blob, tags: [] });
-    }, 30000);
-  } else {
     $('night').style.display = 'block';
     $('status').textContent = '';
+    enterBlackScreen();
     keepAwake();
+  } catch (e) {
+    S = null; await stopMic();
+    $('msg').textContent = '開始できないわ: ' + e.message;
+  } finally {
+    starting = false; $('start').disabled = false;
   }
 }
 
-$('test').onclick = () => begin(true);
-$('start').onclick = () => begin(false);
+$('start').onclick = begin;
+$('dark').onclick = enterBlackScreen;
 $('stop').onclick = async () => {
-  if (!confirm('記録を終了する?')) return;
+  if (!S || !confirm('記録を終了する?')) return;
   flush(true);
   const done = S; S = null;
-  await stopMic(); wake?.release();
-  $('status').textContent = '保存中…';
-  await done.saving;
-  await req(os('nights', 'readwrite').put(done.night));
-  $('night').style.display = 'none';
-  await list(); show(done.night.id);
+  starting = true; // 保存が終わるまで更新しない
+  try {
+    await stopMic();
+    wake?.release().catch(() => {}); wake = null;
+    $('status').textContent = '保存中…';
+    await done.saving;
+    await req(os('nights', 'readwrite').put(done.night));
+    $('night').style.display = 'none';
+    await list(); await show(done.night.id);
+  } finally { starting = false; }
 };
 
 document.addEventListener('visibilitychange', async () => {
-  if (!S || S.test || document.visibilityState !== 'visible') return;
+  if (document.visibilityState !== 'visible') return;
+  if (!S) { if (!$('report').innerHTML) checkUpdate(); return; }
+  if (starting) return;
   keepAwake();
   if (stream.getTracks()[0].readyState === 'ended' || ctx.state === 'closed') {
     await stopMic(); await startMic();
   } else await ctx.resume();
 });
+
+/* ---------- 更新 ---------- */
+async function getText(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.text();
+}
+const versionOf = html => Number(html.match(/const APP_VERSION = (\d+);/)?.[1] || 0);
+const showVersion = text => $('ver').textContent = `バージョン ${APP_VERSION} / ${text}`;
+
+async function saveForOffline(html) {
+  try {
+    const c = await caches.open(SW_CACHE);
+    for (const key of await c.keys()) if (key.url.includes('?')) await c.delete(key);
+    for (const path of ['./', './index.html'])
+      await c.put(path, new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+  } catch {}
+}
+
+async function checkUpdate() {
+  if (S || starting || checking) return;
+  if (!navigator.onLine) return showVersion('オフライン');
+  checking = true;
+  showVersion('更新を確認中…');
+  try {
+    let latest = 0; // GitHubの最新コミットにある版
+    try {
+      const [commit] = JSON.parse(await getText(
+        `https://api.github.com/repos/${REPO}/commits?sha=main&path=index.html&per_page=1&t=${Date.now()}`));
+      latest = versionOf(await getText(`https://raw.githubusercontent.com/${REPO}/${commit.sha}/index.html`));
+    } catch {}
+    const html = await getText(`./index.html?t=${Date.now()}`); // 公開中の版
+    const served = versionOf(html);
+
+    if (Math.max(latest, served) <= APP_VERSION) {
+      showVersion(latest ? '最新版' : '公開版は同じ(GitHubは確認できず)');
+    } else if (served < latest) {
+      showVersion(`バージョン ${latest} の公開待ち。数分後に確認してね`);
+    } else if (!S && !starting) {
+      await saveForOffline(html);
+      if (!S && !starting) location.replace(`./?v=${served}&t=${Date.now()}`);
+    }
+  } catch (e) {
+    showVersion('更新を確認できなかった');
+  } finally { checking = false; }
+}
+$('update').onclick = checkUpdate;
 
 /* ---------- オシロスコープ ---------- */
 const time = ms => new Date(ms).toLocaleTimeString('ja-JP');
@@ -440,11 +548,13 @@ async function list() {
 }
 
 (async () => {
+  showVersion('起動中');
+  navigator.serviceWorker?.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  await checkUpdate();
   await openDB();
   for (const n of await req(os('nights').getAll()))
     if (!n.keep && Date.now() - n.id > KEEP_DAYS * 864e5) await removeNight(n.id);
   await list();
-  navigator.serviceWorker?.register('sw.js').catch(() => {});
 })();
 </script>
 </body>
