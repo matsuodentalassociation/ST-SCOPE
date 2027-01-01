@@ -56,11 +56,12 @@
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
-const APP_VERSION = 3; // 修正するたびに1増やす
+const APP_VERSION = 4; // 修正するたびに1増やす
 const REPO = 'matsuodentalassociation/ST-SCOPE';
 const SW_CACHE = 'sleep-v4'; // sw.js の CACHE と同じ名前
 const RATE = 32000, FRAME = 3200, RING = RATE * 200;
 const KEEP_DAYS = 14, MAX_SNORE = 120, MAX_PAUSE = 30;
+const BUCKET_MS = 1000; // 音量・振動グラフの記録間隔
 const VIB_LIMIT = 0.25; // 体の動きとみなす強さ(m/s²)。拾いすぎるなら大きくする
 const EDGE_MS = 30000; // 開始直後と終了直前の振動は除く
 const $ = id => document.getElementById(id);
@@ -203,8 +204,8 @@ function newSession() {
   return { ring: new Int16Array(RING), pos: 0, levels: [], floor: -60, frames: 0, cur: null,
     quiet: 0, recent: [], pending: [], last: Date.now(), hp: 0, px: 0, bucket: -1,
     snore: null, snoreEnd: 0, cut: 0, saving: Promise.resolve(), g: null, motionAt: 0, vibNow: 0,
-    night: { id: Date.now(), sec: 0, snoreSec: 0, moves: 0, timeline: [], breaks: [], events: [],
-      snores: [], vib: [], motionSamples: 0, keep: false } };
+    night: { id: Date.now(), step: BUCKET_MS / 1000, sec: 0, snoreSec: 0, moves: 0, timeline: [], breaks: [],
+      events: [], snores: [], vib: [], motionSamples: 0, keep: false } };
 }
 
 function onFrame(x) {
@@ -234,7 +235,7 @@ function onFrame(x) {
     S.floor = a[Math.floor(a.length * 0.2)];
   }
 
-  const bucket = Math.floor((now - n.id) / 10000);
+  const bucket = Math.floor((now - n.id) / BUCKET_MS);
   if (bucket !== S.bucket) { S.bucket = bucket; n.timeline.push({ at: now, db: level, vib: 0 }); }
   const p = n.timeline[n.timeline.length - 1];
   p.db = Math.max(p.db, level); p.vib = Math.max(p.vib, S.vibNow); S.vibNow = 0;
@@ -370,7 +371,7 @@ $('stop').onclick = async () => {
   try {
     const limit = Date.now() - EDGE_MS, n = done.night;
     n.vib = n.vib.filter(v => v.at < limit);
-    n.timeline.forEach(p => { if (p.at + 10000 > limit) p.vib = 0; });
+    n.timeline.forEach(p => { if (p.at + BUCKET_MS > limit) p.vib = 0; });
     await stopMic();
     wake?.release().catch(() => {}); wake = null;
     $('status').textContent = '保存中…';
@@ -438,7 +439,7 @@ async function checkUpdate() {
 }
 $('update').onclick = checkUpdate;
 
-/* ---------- オシロスコープ ---------- */
+/* ---------- 波形表示 ---------- */
 const time = ms => new Date(ms).toLocaleTimeString('ja-JP');
 const date = ms => new Date(ms).toLocaleDateString('ja-JP');
 
@@ -534,6 +535,26 @@ function makeRows(n, clips) {
 }
 const csvText = rows => '\ufeff' + [HEAD, ...rows].map(r => r.join(',')).join('\r\n');
 
+// ST-Oscillograph が読み込む形式
+function sessionOf(n, clips) {
+  const step = n.step || 10, hasVib = n.motionSamples > 0;
+  const secOf = at => Math.max(0, (at - n.id) / 1000);
+  const durationSec = Math.max(n.sec, ...n.timeline.map(p => secOf(p.at) + step));
+  return {
+    session: {
+      startedAt: n.id,
+      durationSec,
+      // 音量はオシロの波形読込と同じ尺度(dBFS+72)。騒音計のdBではない
+      timeSeriesLogs: n.timeline.map(p => ({ sec: secOf(p.at), db: Math.max(0, Math.min(60, p.db + 72)) })),
+      profileBins: hasVib ? n.timeline.map(p => {
+        const g = (p.vib || 0) / 9.81;
+        return { startSec: secOf(p.at), durationSec: step, avgMotion: g, maxMotion: g };
+      }) : []
+    },
+    clips: clips.map(c => ({ audioFile: fileOf(c), startSec: secOf(c.at), durationSec: c.dur || 0, category: c.type }))
+  };
+}
+
 async function share(blob, name) {
   const file = new File([blob], name, { type: blob.type });
   if (navigator.canShare?.({ files: [file] })) {
@@ -546,6 +567,7 @@ async function share(blob, name) {
 
 async function makeZip(n, clips, summary) {
   const zip = new JSZip(), rows = makeRows(n, clips);
+  zip.file('session.json', JSON.stringify(sessionOf(n, clips)));
   zip.file('log.csv', csvText(rows));
   for (const c of clips) zip.file(fileOf(c), await c.blob.arrayBuffer());
   const body = rows.map(r => `<tr>${r.slice(0, 7).map(v => `<td>${v}</td>`).join('')}<td>${r[7]
@@ -598,7 +620,7 @@ async function show(id) {
     ${n.events.map(e => `<tr><td>${time(e.at)}</td><td>${e.gap}</td><td>${e.high ? '高' : '中'}</td><td>${moved(e)}</td></tr>`).join('')}
     </table>
     <button id="pdf">印刷 / PDF保存</button><button id="csv">CSVを書き出す</button>
-    <button id="zip">音声付きログ(ZIP)を作る</button></div>`;
+    <button id="zip">オシロ対応ログ(ZIP)を作る</button></div>`;
   draw(box.querySelector('.vol'), n.timeline.map(p => (p.db + 80) * 1.3), '#456');
   draw(box.querySelector('.vib'), n.timeline.map(p => (p.vib || 0) * 90), '#a63'); // 上端は1 m/s²
   $('pdf').onclick = () => print();
